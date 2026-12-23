@@ -6,8 +6,6 @@ import {
   ScrollView,
   StyleSheet,
   RefreshControl,
-  ActivityIndicator,
-  Pressable,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,6 +19,8 @@ import type { Category } from '@/types/tutoring';
 
 import SessionCard from '@/components/SessionCard';
 import FilterChip from '@/components/FilterChip';
+import StatusView from '@/components/StatusView';
+
 import { colors } from '@/theme/colors';
 import { useSessions } from '@/hooks/useSessions';
 import { useFilterStore } from '@/store/useFilterStore';
@@ -78,16 +78,10 @@ export default function SessionsScreen() {
         style={styles.container}
         edges={['bottom']}
       >
-        <View style={styles.statusContainer}>
-          <ActivityIndicator
-            size="large"
-            color={colors.primary}
-          />
-
-          <Text style={styles.statusText}>
-            Loading sessions...
-          </Text>
-        </View>
+        <StatusView
+          type="loading"
+          message="Loading sessions..."
+        />
       </SafeAreaView>
     );
   }
@@ -98,26 +92,11 @@ export default function SessionsScreen() {
         style={styles.container}
         edges={['bottom']}
       >
-        <View style={styles.statusContainer}>
-          <Ionicons
-            name="alert-circle-outline"
-            size={48}
-            color={colors.error}
-          />
-
-          <Text style={styles.errorText}>
-            {error}
-          </Text>
-
-          <Pressable
-            style={styles.retryButton}
-            onPress={retry}
-          >
-            <Text style={styles.retryText}>
-              Retry
-            </Text>
-          </Pressable>
-        </View>
+        <StatusView
+          type="error"
+          message={error}
+          onRetry={retry}
+        />
       </SafeAreaView>
     );
   }
@@ -193,17 +172,10 @@ export default function SessionsScreen() {
           </Text>
         }
         ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <Ionicons
-              name="search-outline"
-              size={44}
-              color={colors.placeholder}
-            />
-
-            <Text style={styles.emptyText}>
-              No sessions match your search.
-            </Text>
-          </View>
+          <StatusView
+            type="empty"
+            message="No sessions match your search."
+          />
         }
         renderItem={({ item }) => (
           <SessionCard
@@ -270,52 +242,5 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: 12,
     marginBottom: 12,
-  },
-
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
-  },
-
-  emptyText: {
-    fontSize: 14,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginTop: 12,
-  },
-
-  statusContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-
-  statusText: {
-    fontSize: 14,
-    color: colors.textSecondary,
-    marginTop: 12,
-  },
-
-  errorText: {
-    fontSize: 14,
-    color: colors.error,
-    textAlign: 'center',
-    marginTop: 12,
-  },
-
-  retryButton: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 10,
-    marginTop: 16,
-  },
-
-  retryText: {
-    color: colors.white,
-    fontSize: 14,
-    fontWeight: '600',
   },
 });
