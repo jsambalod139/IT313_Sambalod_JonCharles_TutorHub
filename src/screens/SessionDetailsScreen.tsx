@@ -1,3 +1,5 @@
+import { useLayoutEffect } from 'react';
+
 import {
   View,
   Text,
@@ -9,9 +11,12 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/types';
+import type { RootStackParamList } from '@/navigation/types';
 
-import { sessions } from '../data/sessions';
+import { colors } from '@/theme/colors';
+import { useSessions } from '@/hooks/useSessions';
+
+import StatusView from '@/components/StatusView';
 
 type Props = NativeStackScreenProps<
   RootStackParamList,
@@ -24,16 +29,53 @@ export default function SessionDetailsScreen({
 }: Props) {
   const { sessionId } = route.params;
 
+  const {
+    sessions,
+    loading,
+    error,
+    retry,
+  } = useSessions();
+
   const session = sessions.find(
     (item) => item.id === sessionId,
   );
 
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      title: session?.subject ?? 'Session Details',
+    });
+  }, [navigation, session?.subject]);
+
+  if (loading) {
+    return (
+      <View style={styles.container}>
+        <StatusView
+          type="loading"
+          message="Loading session details..."
+        />
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.container}>
+        <StatusView
+          type="error"
+          message={error}
+          onRetry={retry}
+        />
+      </View>
+    );
+  }
+
   if (!session) {
     return (
-      <View style={styles.emptyContainer}>
-        <Text style={styles.emptyText}>
-          Session not found.
-        </Text>
+      <View style={styles.container}>
+        <StatusView
+          type="empty"
+          message="Session not found."
+        />
       </View>
     );
   }
@@ -70,11 +112,13 @@ export default function SessionDetailsScreen({
           <Ionicons
             name="person-outline"
             size={22}
-            color="#1B1464"
+            color={colors.primary}
           />
 
           <View style={styles.infoContent}>
-            <Text style={styles.label}>Tutor</Text>
+            <Text style={styles.label}>
+              Tutor
+            </Text>
 
             <Text style={styles.value}>
               {session.tutor}
@@ -88,11 +132,13 @@ export default function SessionDetailsScreen({
           <Ionicons
             name="calendar-outline"
             size={22}
-            color="#1B1464"
+            color={colors.primary}
           />
 
           <View style={styles.infoContent}>
-            <Text style={styles.label}>Schedule</Text>
+            <Text style={styles.label}>
+              Schedule
+            </Text>
 
             <Text style={styles.value}>
               {session.day} · {session.start_time}
@@ -108,11 +154,13 @@ export default function SessionDetailsScreen({
           <Ionicons
             name="location-outline"
             size={22}
-            color="#1B1464"
+            color={colors.primary}
           />
 
           <View style={styles.infoContent}>
-            <Text style={styles.label}>Room</Text>
+            <Text style={styles.label}>
+              Room
+            </Text>
 
             <Text style={styles.value}>
               {session.room}
@@ -126,7 +174,7 @@ export default function SessionDetailsScreen({
           <Ionicons
             name="people-outline"
             size={22}
-            color="#1B1464"
+            color={colors.primary}
           />
 
           <View style={styles.infoContent}>
@@ -152,6 +200,7 @@ export default function SessionDetailsScreen({
       </View>
 
       <Pressable
+        accessibilityRole="button"
         style={({ pressed }) => [
           styles.bookButton,
           pressed && styles.pressed,
@@ -165,7 +214,7 @@ export default function SessionDetailsScreen({
         <Ionicons
           name="calendar-outline"
           size={20}
-          color="#FFFFFF"
+          color={colors.white}
         />
 
         <Text style={styles.buttonText}>
@@ -179,7 +228,7 @@ export default function SessionDetailsScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F3F4F8',
+    backgroundColor: colors.background,
   },
 
   content: {
@@ -188,7 +237,7 @@ const styles = StyleSheet.create({
   },
 
   headerCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: 24,
     alignItems: 'center',
@@ -206,7 +255,7 @@ const styles = StyleSheet.create({
   },
 
   initial: {
-    color: '#FFFFFF',
+    color: colors.white,
     fontSize: 34,
     fontWeight: '700',
   },
@@ -214,18 +263,18 @@ const styles = StyleSheet.create({
   subject: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#17172E',
+    color: colors.text,
     textAlign: 'center',
   },
 
   category: {
     fontSize: 14,
-    color: '#64748B',
+    color: colors.textSecondary,
     marginTop: 6,
   },
 
   infoCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: 16,
     marginTop: 16,
@@ -246,14 +295,14 @@ const styles = StyleSheet.create({
 
   label: {
     fontSize: 12,
-    color: '#64748B',
+    color: colors.textSecondary,
     marginBottom: 4,
   },
 
   value: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#17172E',
+    color: colors.text,
   },
 
   divider: {
@@ -263,7 +312,7 @@ const styles = StyleSheet.create({
   },
 
   descriptionCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: 16,
     marginTop: 16,
@@ -274,7 +323,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#17172E',
+    color: colors.text,
     marginBottom: 10,
   },
 
@@ -285,7 +334,7 @@ const styles = StyleSheet.create({
   },
 
   bookButton: {
-    backgroundColor: '#1B1464',
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingVertical: 16,
     marginTop: 20,
@@ -296,24 +345,12 @@ const styles = StyleSheet.create({
   },
 
   buttonText: {
-    color: '#FFFFFF',
+    color: colors.white,
     fontSize: 16,
     fontWeight: '700',
   },
 
   pressed: {
     opacity: 0.8,
-  },
-
-  emptyContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F3F4F8',
-  },
-
-  emptyText: {
-    fontSize: 16,
-    color: '#64748B',
   },
 });
