@@ -1,66 +1,35 @@
-import {
-  useState,
-  useEffect,
-  useCallback,
-} from 'react';
+import { useQuery } from '@tanstack/react-query';
 
 import { getSessions } from '@/services/sessionsApi';
 
 import type { TutorSession } from '@/types/tutoring';
 
 export function useSessions() {
-  const [sessions, setSessions] =
-    useState<TutorSession[]>([]);
+  const {
+    data,
+    isPending,
+    isRefetching,
+    error,
+    refetch,
+  } = useQuery<TutorSession[], Error>({
+    queryKey: ['sessions'],
+    queryFn: getSessions,
+    networkMode: 'always',
+  });
 
-  const [loading, setLoading] =
-    useState(true);
+  async function refresh() {
+    await refetch();
+  }
 
-  const [refreshing, setRefreshing] =
-    useState(false);
-
-  const [error, setError] =
-    useState<string | null>(null);
-
-  const loadSessions = useCallback(async () => {
-    try {
-      setError(null);
-
-      const data = await getSessions();
-
-      setSessions(data);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Failed to load sessions.',
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadSessions();
-  }, [loadSessions]);
-
-  const refresh = useCallback(async () => {
-    setRefreshing(true);
-
-    await loadSessions();
-  }, [loadSessions]);
-
-  const retry = useCallback(async () => {
-    setLoading(true);
-
-    await loadSessions();
-  }, [loadSessions]);
+  async function retry() {
+    await refetch();
+  }
 
   return {
-    sessions,
-    loading,
-    refreshing,
-    error,
+    sessions: data ?? [],
+    loading: isPending,
+    refreshing: isRefetching,
+    error: error?.message ?? null,
     refresh,
     retry,
   };
