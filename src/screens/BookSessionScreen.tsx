@@ -7,16 +7,21 @@ import {
   StyleSheet,
   Alert,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
 } from 'react-native';
 
+import { useHeaderHeight } from '@react-navigation/elements';
+
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/types';
+import type { RootStackParamList } from '@/navigation/types';
 
-import FormField from '../components/FormField';
-import PrimaryButton from '../components/PrimaryButton';
+import FormField from '@/components/FormField';
+import PrimaryButton from '@/components/PrimaryButton';
+import StatusView from '@/components/StatusView';
 
-import { sessions } from '../data/sessions';
+import { colors } from '@/theme/colors';
+import { useSessions } from '@/hooks/useSessions';
 
 type Props = NativeStackScreenProps<
   RootStackParamList,
@@ -29,11 +34,21 @@ export default function BookSessionScreen({
 }: Props) {
   const { sessionId } = route.params;
 
+  const headerHeight = useHeaderHeight();
+
+  const {
+    sessions,
+    loading,
+    error,
+    retry,
+  } = useSessions();
+
   const session = sessions.find(
     (item) => item.id === sessionId,
   );
 
   const [studentId, setStudentId] = useState('');
+
   const [topic, setTopic] = useState('');
 
   const [studentIdError, setStudentIdError] =
@@ -43,28 +58,39 @@ export default function BookSessionScreen({
     useState('');
 
   function handleSubmit() {
-    const validStudentId = studentId.trim().length > 0;
-    const validTopic = topic.trim().length > 0;
+    Keyboard.dismiss();
+
+    const validStudentId = /^\d{10}$/.test(
+      studentId,
+    );
+
+    const validTopic = topic.trim().length >= 5;
 
     setStudentIdError(
       validStudentId
         ? ''
-        : 'Student ID is required.',
+        : 'Student ID must be exactly 10 digits.',
     );
 
     setTopicError(
       validTopic
         ? ''
-        : 'Topic is required.',
+        : 'Topic must be at least 5 characters.',
     );
 
     if (!validStudentId || !validTopic) {
       return;
     }
 
+    if (Platform.OS === 'web') {
+      window.alert('Booking details confirmed.');
+      navigation.goBack();
+      return;
+    }
+
     Alert.alert(
-      'Booking Successful',
-      'Your tutoring session has been booked.',
+      'Booking Confirmation',
+      'Your booking details have been confirmed.',
       [
         {
           text: 'OK',
@@ -74,12 +100,36 @@ export default function BookSessionScreen({
     );
   }
 
+  if (loading) {
+    return (
+      <View style={styles.container}>
+        <StatusView
+          type="loading"
+          message="Loading session details..."
+        />
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.container}>
+        <StatusView
+          type="error"
+          message={error}
+          onRetry={retry}
+        />
+      </View>
+    );
+  }
+
   if (!session) {
     return (
-      <View style={styles.emptyContainer}>
-        <Text style={styles.emptyText}>
-          Session not found.
-        </Text>
+      <View style={styles.container}>
+        <StatusView
+          type="empty"
+          message="Session not found."
+        />
       </View>
     );
   }
@@ -90,7 +140,12 @@ export default function BookSessionScreen({
       behavior={
         Platform.OS === 'ios'
           ? 'padding'
-          : undefined
+          : Platform.OS === 'android'
+            ? 'height'
+            : undefined
+      }
+      keyboardVerticalOffset={
+        Platform.OS === 'ios' ? headerHeight : 0
       }
     >
       <ScrollView
@@ -137,7 +192,9 @@ export default function BookSessionScreen({
             placeholder="Enter your student ID"
             value={studentId}
             error={studentIdError}
+            keyboardType="number-pad"
             autoCapitalize="none"
+            autoCorrect={false}
             onChangeText={(value) => {
               setStudentId(value);
               setStudentIdError('');
@@ -170,10 +227,11 @@ export default function BookSessionScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F3F4F8',
+    backgroundColor: colors.background,
   },
 
   content: {
+    flexGrow: 1,
     padding: 16,
     paddingBottom: 32,
   },
@@ -181,7 +239,7 @@ const styles = StyleSheet.create({
   sessionCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
@@ -200,7 +258,7 @@ const styles = StyleSheet.create({
   initial: {
     fontSize: 26,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: colors.white,
   },
 
   sessionInfo: {
@@ -211,23 +269,23 @@ const styles = StyleSheet.create({
   subject: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#17172E',
+    color: colors.text,
   },
 
   tutor: {
     fontSize: 13,
-    color: '#64748B',
+    color: colors.textSecondary,
     marginTop: 4,
   },
 
   schedule: {
     fontSize: 12,
-    color: '#64748B',
+    color: colors.textSecondary,
     marginTop: 4,
   },
 
   formCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: 20,
     borderWidth: 1,
@@ -237,19 +295,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#17172E',
+    color: colors.text,
     marginBottom: 20,
-  },
-
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#F3F4F8',
-  },
-
-  emptyText: {
-    fontSize: 16,
-    color: '#64748B',
   },
 });
