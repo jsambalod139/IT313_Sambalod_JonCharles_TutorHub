@@ -22,6 +22,8 @@ import StatusView from '@/components/StatusView';
 
 import { colors } from '@/theme/colors';
 import { useSessions } from '@/hooks/useSessions';
+import { useBookings } from '@/hooks/useBookings';
+import { useBookSession } from '@/hooks/useBookSession';
 
 type Props = NativeStackScreenProps<
   RootStackParamList,
@@ -43,13 +45,24 @@ export default function BookSessionScreen({
     retry,
   } = useSessions();
 
+  const {
+    isBooked,
+    loading: bookingsLoading,
+    error: bookingsError,
+    retry: retryBookings,
+  } = useBookings();
+
+  const bookSession = useBookSession();
+
   const session = sessions.find(
     (item) => item.id === sessionId,
   );
 
-  const [studentId, setStudentId] = useState('');
+  const [studentId, setStudentId] =
+    useState('');
 
-  const [topic, setTopic] = useState('');
+  const [topic, setTopic] =
+    useState('');
 
   const [studentIdError, setStudentIdError] =
     useState('');
@@ -57,14 +70,28 @@ export default function BookSessionScreen({
   const [topicError, setTopicError] =
     useState('');
 
-  function handleSubmit() {
+  const [bookingError, setBookingError] =
+    useState('');
+
+  const alreadyBooked = isBooked(sessionId);
+
+  const submitting = bookSession.isPending;
+
+  async function handleSubmit() {
+    if (submitting || !session) {
+      return;
+    }
+
     Keyboard.dismiss();
 
+    setBookingError('');
+
     const validStudentId = /^\d{10}$/.test(
-      studentId,
+      studentId.trim(),
     );
 
-    const validTopic = topic.trim().length >= 5;
+    const validTopic =
+      topic.trim().length >= 5;
 
     setStudentIdError(
       validStudentId
@@ -82,25 +109,65 @@ export default function BookSessionScreen({
       return;
     }
 
-    if (Platform.OS === 'web') {
-      window.alert('Booking details confirmed.');
-      navigation.goBack();
+    if (alreadyBooked) {
+      setBookingError(
+        'You have already booked this session.',
+      );
+
       return;
     }
 
-    Alert.alert(
-      'Booking Confirmation',
-      'Your booking details have been confirmed.',
-      [
+    try {
+      await bookSession.mutateAsync({
+        session_id: sessionId,
+        student_id: studentId.trim(),
+        topic: topic.trim(),
+      });
+
+      if (Platform.OS === 'web') {
+        window.alert(
+          'Your tutoring session has been booked successfully.',
+        );
+
+        navigation.goBack();
+        return;
+      }
+
+      Alert.alert(
+        'Booking Successful',
+        'Your tutoring session has been booked successfully.',
+        [
+          {
+            text: 'OK',
+            onPress: () => navigation.goBack(),
+          },
+        ],
         {
-          text: 'OK',
-          onPress: () => navigation.goBack(),
+          cancelable: false,
         },
-      ],
-    );
+      );
+    } catch (err) {
+      if (
+        typeof err === 'object' &&
+        err !== null &&
+        'code' in err &&
+        err.code === '23505'
+      ) {
+        setBookingError(
+          'You have already booked this session.',
+        );
+
+        await retryBookings();
+        return;
+      }
+
+      setBookingError(
+        'Unable to book this session. Please check your internet connection and try again.',
+      );
+    }
   }
 
-  if (loading) {
+  if (loading || bookingsLoading) {
     return (
       <View style={styles.container}>
         <StatusView
@@ -111,13 +178,17 @@ export default function BookSessionScreen({
     );
   }
 
-  if (error) {
+  if (error || bookingsError) {
     return (
       <View style={styles.container}>
         <StatusView
           type="error"
-          message={error}
-          onRetry={retry}
+          message={
+            error ||
+            bookingsError ||
+            'Unable to load session details.'
+          }
+          onRetry={error ? retry : retryBookings}
         />
       </View>
     );
@@ -195,9 +266,11 @@ export default function BookSessionScreen({
             keyboardType="number-pad"
             autoCapitalize="none"
             autoCorrect={false}
+            editable={!submitting && !alreadyBooked}
             onChangeText={(value) => {
               setStudentId(value);
               setStudentIdError('');
+              setBookingError('');
             }}
           />
 
@@ -208,15 +281,33 @@ export default function BookSessionScreen({
             error={topicError}
             multiline
             numberOfLines={4}
+            editable={!submitting && !alreadyBooked}
             onChangeText={(value) => {
               setTopic(value);
               setTopicError('');
+              setBookingError('');
             }}
           />
 
+          {!!bookingError && (
+            <View style={styles.errorContainer}>
+              <Text style={styles.errorText}>
+                {bookingError}
+              </Text>
+            </View>
+          )}
+
           <PrimaryButton
-            title="Confirm Booking"
+            title={
+              alreadyBooked
+                ? 'Already Booked'
+                : 'Confirm Booking'
+            }
             onPress={handleSubmit}
+            loading={submitting}
+            disabled={
+              submitting || alreadyBooked
+            }
           />
         </View>
       </ScrollView>
@@ -297,5 +388,20 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.text,
     marginBottom: 20,
+  },
+
+  errorContainer: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 16,
+  },
+
+  errorText: {
+    fontSize: 13,
+    color: '#DC2626',
+    lineHeight: 19,
   },
 });
