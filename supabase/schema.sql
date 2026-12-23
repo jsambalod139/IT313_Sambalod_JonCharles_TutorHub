@@ -49,6 +49,10 @@ grant usage on schema public to anon, authenticated;
 grant select on table public.sessions
 to anon, authenticated;
 
+grant select, insert, update, delete
+on table public.bookings
+to authenticated;
+
 insert into sessions
   (subject, tutor, category, day, start_time, end_time,
    room, lat, lng, seats, color, description)
@@ -133,3 +137,43 @@ values
     7, '#DC2626',
     'ER diagrams, normalization, and SQL queries for your project.'
   );
+
+  -- SELECT POLICY
+create policy "Students can view own bookings"
+on public.bookings
+for select
+to authenticated
+using (
+  (select auth.uid()) = user_id
+);
+
+-- INSERT POLICY
+create policy "Students can create own bookings"
+on public.bookings
+for insert
+to authenticated
+with check (
+  (select auth.uid()) = user_id
+);
+
+-- UPDATE POLICY
+create policy "Students can update own bookings"
+on public.bookings
+for update
+to authenticated
+using (
+  (select auth.uid()) = user_id
+)
+with check (
+  (select auth.uid()) = user_id
+);
+
+-- DELETE POLICY
+create policy "Students can cancel own bookings"
+on public.bookings
+for delete
+to authenticated
+using (
+  (select auth.uid()) = user_id
+);
+
