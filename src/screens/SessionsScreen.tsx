@@ -1,5 +1,3 @@
-import { useState } from 'react';
-
 import {
   View,
   Text,
@@ -8,6 +6,8 @@ import {
   ScrollView,
   StyleSheet,
   RefreshControl,
+  ActivityIndicator,
+  Pressable,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,15 +16,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/types';
+import type { RootStackParamList } from '@/navigation/types';
+import type { Category } from '@/types/tutoring';
 
-import SessionCard from '../components/SessionCard';
-import FilterChip from '../components/FilterChip';
-
-import { sessions } from '../data/sessions';
-import { filterSessions } from '../utils/filterSessions';
-
-import type { Category } from '../types/tutoring';
+import SessionCard from '@/components/SessionCard';
+import FilterChip from '@/components/FilterChip';
+import { colors } from '@/theme/colors';
+import { useSessions } from '@/hooks/useSessions';
+import { useFilterStore } from '@/store/useFilterStore';
+import { filterSessions } from '@/utils/filterSessions';
 
 const categories: (Category | 'All')[] = [
   'All',
@@ -41,13 +41,30 @@ export default function SessionsScreen() {
       NativeStackNavigationProp<RootStackParamList>
     >();
 
-  const [query, setQuery] = useState('');
+  const {
+    sessions,
+    loading,
+    refreshing,
+    error,
+    refresh,
+    retry,
+  } = useSessions();
 
-  const [category, setCategory] =
-    useState<Category | 'All'>('All');
+  const query = useFilterStore(
+    (state) => state.query,
+  );
 
-  const [refreshing, setRefreshing] =
-    useState(false);
+  const category = useFilterStore(
+    (state) => state.category,
+  );
+
+  const setQuery = useFilterStore(
+    (state) => state.setQuery,
+  );
+
+  const setCategory = useFilterStore(
+    (state) => state.setCategory,
+  );
 
   const filteredSessions = filterSessions(
     sessions,
@@ -55,12 +72,54 @@ export default function SessionsScreen() {
     category,
   );
 
-  function handleRefresh() {
-    setRefreshing(true);
+  if (loading) {
+    return (
+      <SafeAreaView
+        style={styles.container}
+        edges={['bottom']}
+      >
+        <View style={styles.statusContainer}>
+          <ActivityIndicator
+            size="large"
+            color={colors.primary}
+          />
 
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 500);
+          <Text style={styles.statusText}>
+            Loading sessions...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (error) {
+    return (
+      <SafeAreaView
+        style={styles.container}
+        edges={['bottom']}
+      >
+        <View style={styles.statusContainer}>
+          <Ionicons
+            name="alert-circle-outline"
+            size={48}
+            color={colors.error}
+          />
+
+          <Text style={styles.errorText}>
+            {error}
+          </Text>
+
+          <Pressable
+            style={styles.retryButton}
+            onPress={retry}
+          >
+            <Text style={styles.retryText}>
+              Retry
+            </Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   return (
@@ -72,13 +131,13 @@ export default function SessionsScreen() {
         <Ionicons
           name="search-outline"
           size={20}
-          color="#64748B"
+          color={colors.textSecondary}
         />
 
         <TextInput
           style={styles.searchInput}
           placeholder="Search subject or tutor..."
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={colors.placeholder}
           value={query}
           onChangeText={setQuery}
           autoCapitalize="none"
@@ -88,7 +147,7 @@ export default function SessionsScreen() {
           <Ionicons
             name="close-circle"
             size={20}
-            color="#64748B"
+            color={colors.textSecondary}
             onPress={() => setQuery('')}
           />
         )}
@@ -120,9 +179,9 @@ export default function SessionsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={handleRefresh}
-            colors={['#1B1464']}
-            tintColor="#1B1464"
+            onRefresh={refresh}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
           />
         }
         ListHeaderComponent={
@@ -138,7 +197,7 @@ export default function SessionsScreen() {
             <Ionicons
               name="search-outline"
               size={44}
-              color="#94A3B8"
+              color={colors.placeholder}
             />
 
             <Text style={styles.emptyText}>
@@ -165,13 +224,13 @@ export default function SessionsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F3F4F8',
+    backgroundColor: colors.background,
   },
 
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: '#D1D5DB',
     borderRadius: 12,
@@ -183,7 +242,7 @@ const styles = StyleSheet.create({
 
   searchInput: {
     flex: 1,
-    color: '#17172E',
+    color: colors.text,
     fontSize: 14,
     paddingHorizontal: 10,
     paddingVertical: 10,
@@ -208,7 +267,7 @@ const styles = StyleSheet.create({
   sessionCount: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#64748B',
+    color: colors.textSecondary,
     marginTop: 12,
     marginBottom: 12,
   },
@@ -221,8 +280,42 @@ const styles = StyleSheet.create({
 
   emptyText: {
     fontSize: 14,
-    color: '#64748B',
+    color: colors.textSecondary,
     textAlign: 'center',
     marginTop: 12,
+  },
+
+  statusContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+
+  statusText: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    marginTop: 12,
+  },
+
+  errorText: {
+    fontSize: 14,
+    color: colors.error,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+
+  retryButton: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 10,
+    marginTop: 16,
+  },
+
+  retryText: {
+    color: colors.white,
+    fontSize: 14,
+    fontWeight: '600',
   },
 });
