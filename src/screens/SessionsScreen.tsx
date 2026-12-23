@@ -8,11 +8,15 @@ import {
   ScrollView,
   StyleSheet,
   RefreshControl,
-  Alert,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+
+import { useNavigation } from '@react-navigation/native';
+
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../navigation/types';
 
 import SessionCard from '../components/SessionCard';
 import FilterChip from '../components/FilterChip';
@@ -32,6 +36,11 @@ const categories: (Category | 'All')[] = [
 ];
 
 export default function SessionsScreen() {
+  const navigation =
+    useNavigation<
+      NativeStackNavigationProp<RootStackParamList>
+    >();
+
   const [query, setQuery] = useState('');
 
   const [category, setCategory] =
@@ -142,10 +151,9 @@ export default function SessionsScreen() {
             session={item}
             booked={false}
             onPress={() =>
-              Alert.alert(
-                item.subject,
-                item.description,
-              )
+              navigation.navigate('SessionDetails', {
+                sessionId: item.id,
+              })
             }
           />
         )}
