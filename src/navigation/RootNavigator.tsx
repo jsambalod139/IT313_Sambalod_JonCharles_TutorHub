@@ -2,15 +2,29 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import type { RootStackParamList } from './types';
 
-import AppTabs from './AppTabs';
+import { useAuth } from '@/context/AuthContext';
 
-import SessionDetailsScreen from '../screens/SessionDetailsScreen';
-import BookSessionScreen from '../screens/BookSessionScreen';
+import AppTabs from './AppTabs';
+import AuthStack from './AuthStack';
+
+import SplashScreen from '@/screens/SplashScreen';
+import SessionDetailsScreen from '@/screens/SessionDetailsScreen';
+import BookSessionScreen from '@/screens/BookSessionScreen';
 
 const Stack =
   createNativeStackNavigator<RootStackParamList>();
 
 export default function RootNavigator() {
+  const { session, loading } = useAuth();
+
+  if (loading) {
+    return <SplashScreen />;
+  }
+
+  if (!session) {
+    return <AuthStack />;
+  }
+
   return (
     <Stack.Navigator
       initialRouteName="MainTabs"
