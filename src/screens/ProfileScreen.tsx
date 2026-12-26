@@ -264,6 +264,7 @@ function StudentProfile({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
+        {/* Profile Card */}
         <View style={[styles.card, styles.profile]}>
           <View style={styles.avatar}>
             {busy === 'load' || busy === 'photo' ? (
@@ -291,9 +292,10 @@ function StudentProfile({
           </Text>
 
           <Text style={styles.subtitle}>
-            {email}
+            TutorHub Student Account
           </Text>
 
+          {/* Photo Actions */}
           <View style={styles.actions}>
             <Pressable
               accessibilityRole="button"
@@ -342,6 +344,7 @@ function StudentProfile({
             </Pressable>
           </View>
 
+          {/* Remove Profile Photo */}
           {photo && (
             <Pressable
               accessibilityRole="button"
@@ -363,6 +366,7 @@ function StudentProfile({
           )}
         </View>
 
+        {/* Error Handling */}
         {!!error && (
           <View style={styles.errorBox}>
             <Text
@@ -393,46 +397,50 @@ function StudentProfile({
           </View>
         )}
 
+        {/* Account Information */}
         <View style={[styles.card, styles.info]}>
+          {/* Student Role */}
           <View style={styles.infoRow}>
             <Ionicons
-              name="information-circle-outline"
+              name="school-outline"
               size={22}
               color={primary}
             />
 
             <View style={styles.infoContent}>
               <Text style={styles.label}>
-                Application
+                Role
               </Text>
 
               <Text style={styles.value}>
-                TutorHub
+                Student
               </Text>
             </View>
           </View>
 
           <View style={styles.divider} />
 
+          {/* Authenticated User Email */}
           <View style={styles.infoRow}>
             <Ionicons
-              name="phone-portrait-outline"
+              name="mail-outline"
               size={22}
               color={primary}
             />
 
             <View style={styles.infoContent}>
               <Text style={styles.label}>
-                Version
+                Email
               </Text>
 
               <Text style={styles.value}>
-                1.0.0
+                {email}
               </Text>
             </View>
           </View>
         </View>
 
+        {/* Logout Button */}
         {!confirmLogout ? (
           <Pressable
             accessibilityRole="button"
