@@ -1,50 +1,257 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
-  View,
-  Text,
+  ActivityIndicator,
+  Image,
+  Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  ActivityIndicator,
+  Text,
+  View,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import {
+  ImageManipulator,
+  SaveFormat,
+} from 'expo-image-manipulator';
+
+import {
+  getCameraPermissionsAsync,
+} from 'expo-image-picker';
+
 import { useAuth } from '@/context/AuthContext';
 import { signOut } from '@/services/authApi';
+
+import {
+  pickProfileImage,
+  takeProfilePhoto,
+} from '@/services/device';
+
+const primary = '#1B1464';
+const red = '#DC2626';
+
+async function makeAvatar(
+  uri: string,
+): Promise<string> {
+  const source = await ImageManipulator
+    .manipulate(uri)
+    .renderAsync();
+
+  const size = Math.min(
+    source.width,
+    source.height,
+  );
+
+  const square = await ImageManipulator
+    .manipulate(source)
+    .crop({
+      originX: Math.floor(
+        (source.width - size) / 2,
+      ),
+      originY: Math.floor(
+        (source.height - size) / 2,
+      ),
+      width: size,
+      height: size,
+    })
+    .resize({
+      width: 256,
+      height: 256,
+    })
+    .renderAsync();
+
+  const result = await square.saveAsync({
+    format: SaveFormat.JPEG,
+    compress: 0.8,
+    base64: true,
+  });
+
+  if (!result.base64) {
+    throw new Error('Photo conversion failed.');
+  }
+
+  return 'data:image/jpeg;base64,' + result.base64;
+}
 
 export default function ProfileScreen() {
   const { session } = useAuth();
 
-  const [loading, setLoading] =
+  if (!session) {
+    return null;
+  }
+
+  return (
+    <StudentProfile
+      key={session.user.id}
+      userId={session.user.id}
+      email={session.user.email ?? ''}
+    />
+  );
+}
+
+type ProfileProps = {
+  userId: string;
+  email: string;
+};
+
+function StudentProfile({
+  userId,
+  email,
+}: ProfileProps) {
+  const storageKey =
+    'tutorhub:avatar:' + userId;
+
+  const [photo, setPhoto] =
+    useState<string | null>(null);
+
+  const [busy, setBusy] = useState<
+    'load' | 'photo' | 'logout' | null
+  >('load');
+
+  const [confirmLogout, setConfirmLogout] =
     useState(false);
 
-  const [showConfirmation, setShowConfirmation] =
+  const [blocked, setBlocked] =
     useState(false);
 
   const [error, setError] =
     useState('');
 
-  async function handleLogout() {
-    if (loading) {
+  const disabled = busy !== null;
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadPhoto() {
+      try {
+        const saved =
+          await AsyncStorage.getItem(storageKey);
+
+        if (active) {
+          setPhoto(saved);
+        }
+      } catch {
+        if (active) {
+          setError(
+            'Unable to load your profile photo.',
+          );
+        }
+      } finally {
+        if (active) {
+          setBusy(null);
+        }
+      }
+    }
+
+    void loadPhoto();
+
+    return () => {
+      active = false;
+    };
+  }, [storageKey]);
+
+  async function changePhoto(
+    action: 'camera' | 'gallery' | 'remove',
+  ) {
+    if (disabled) {
       return;
     }
 
-    try {
-      setLoading(true);
-      setError('');
+    setError('');
+    setBlocked(false);
+    setConfirmLogout(false);
 
+    if (
+      Platform.OS !== 'web' ||
+      action === 'remove'
+    ) {
+      setBusy('photo');
+    }
+
+    try {
+      if (action === 'remove') {
+        await AsyncStorage.removeItem(storageKey);
+
+        setPhoto(null);
+        return;
+      }
+
+      const uri =
+        action === 'camera'
+          ? await takeProfilePhoto()
+          : await pickProfileImage();
+
+      if (!uri) {
+        return;
+      }
+
+      setBusy('photo');
+
+      const avatar = await makeAvatar(uri);
+
+      await AsyncStorage.setItem(
+        storageKey,
+        avatar,
+      );
+
+      setPhoto(avatar);
+    } catch {
+      if (
+        action === 'camera' &&
+        Platform.OS !== 'web'
+      ) {
+        const permission =
+          await getCameraPermissionsAsync()
+            .catch(() => null);
+
+        if (permission && !permission.granted) {
+          setBlocked(!permission.canAskAgain);
+
+          setError(
+            permission.canAskAgain
+              ? 'Allow camera access to take a photo, or choose one from your gallery.'
+              : 'Camera access is blocked. Enable it in your device settings.',
+          );
+
+          return;
+        }
+      }
+
+      setError(
+        action === 'remove'
+          ? 'Unable to remove your photo. Please try again.'
+          : 'Unable to update your photo. Try another image or check your permissions.',
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleLogout() {
+    if (disabled) {
+      return;
+    }
+
+    setBusy('logout');
+    setError('');
+
+    try {
       await signOut();
     } catch {
       setError(
         'Unable to log out. Please try again.',
       );
 
-      setShowConfirmation(false);
+      setConfirmLogout(false);
     } finally {
-      setLoading(false);
+      setBusy(null);
     }
   }
 
@@ -57,13 +264,26 @@ export default function ProfileScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.profileCard}>
+        <View style={[styles.card, styles.profile]}>
           <View style={styles.avatar}>
-            <Ionicons
-              name="person-outline"
-              size={48}
-              color="#1B1464"
-            />
+            {busy === 'load' || busy === 'photo' ? (
+              <ActivityIndicator
+                color={primary}
+              />
+            ) : photo ? (
+              <Image
+                source={{ uri: photo }}
+                style={styles.image}
+                accessibilityLabel="Profile photo"
+                resizeMode="cover"
+              />
+            ) : (
+              <Ionicons
+                name="person-outline"
+                size={48}
+                color={primary}
+              />
+            )}
           </View>
 
           <Text style={styles.name}>
@@ -71,16 +291,114 @@ export default function ProfileScreen() {
           </Text>
 
           <Text style={styles.subtitle}>
-            {session?.user.email}
+            {email}
           </Text>
+
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={disabled}
+              style={({ pressed }) => [
+                styles.photoButton,
+                (pressed || disabled) &&
+                  styles.dim,
+              ]}
+              onPress={() =>
+                changePhoto('camera')
+              }
+            >
+              <Ionicons
+                name="camera-outline"
+                size={20}
+                color={primary}
+              />
+
+              <Text style={styles.actionText}>
+                Take Photo
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              disabled={disabled}
+              style={({ pressed }) => [
+                styles.photoButton,
+                (pressed || disabled) &&
+                  styles.dim,
+              ]}
+              onPress={() =>
+                changePhoto('gallery')
+              }
+            >
+              <Ionicons
+                name="images-outline"
+                size={20}
+                color={primary}
+              />
+
+              <Text style={styles.actionText}>
+                Choose Photo
+              </Text>
+            </Pressable>
+          </View>
+
+          {photo && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={disabled}
+              style={styles.link}
+              onPress={() =>
+                changePhoto('remove')
+              }
+            >
+              <Text
+                style={[
+                  styles.actionText,
+                  { color: red },
+                ]}
+              >
+                Remove Photo
+              </Text>
+            </Pressable>
+          )}
         </View>
 
-        <View style={styles.infoCard}>
+        {!!error && (
+          <View style={styles.errorBox}>
+            <Text
+              accessibilityRole="alert"
+              style={styles.errorText}
+            >
+              {error}
+            </Text>
+
+            {blocked && (
+              <Pressable
+                accessibilityRole="button"
+                style={styles.link}
+                onPress={() => {
+                  Linking.openSettings().catch(
+                    () =>
+                      setError(
+                        'Open your phone settings and allow camera access for this app.',
+                      ),
+                  );
+                }}
+              >
+                <Text style={styles.actionText}>
+                  Open Settings
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        <View style={[styles.card, styles.info]}>
           <View style={styles.infoRow}>
             <Ionicons
               name="information-circle-outline"
               size={22}
-              color="#1B1464"
+              color={primary}
             />
 
             <View style={styles.infoContent}>
@@ -100,7 +418,7 @@ export default function ProfileScreen() {
             <Ionicons
               name="phone-portrait-outline"
               size={22}
-              color="#1B1464"
+              color={primary}
             />
 
             <View style={styles.infoContent}>
@@ -115,36 +433,25 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {!!error && (
-          <View style={styles.errorContainer}>
-            <Ionicons
-              name="alert-circle-outline"
-              size={20}
-              color="#DC2626"
-            />
-
-            <Text style={styles.errorText}>
-              {error}
-            </Text>
-          </View>
-        )}
-
-        {!showConfirmation ? (
+        {!confirmLogout ? (
           <Pressable
             accessibilityRole="button"
+            disabled={disabled}
             style={({ pressed }) => [
-              styles.logoutButton,
-              pressed && styles.pressed,
+              styles.logout,
+              (pressed || disabled) &&
+                styles.dim,
             ]}
             onPress={() => {
               setError('');
-              setShowConfirmation(true);
+              setBlocked(false);
+              setConfirmLogout(true);
             }}
           >
             <Ionicons
               name="log-out-outline"
               size={22}
-              color="#DC2626"
+              color={red}
             />
 
             <Text style={styles.logoutText}>
@@ -152,26 +459,31 @@ export default function ProfileScreen() {
             </Text>
           </Pressable>
         ) : (
-          <View style={styles.confirmCard}>
+          <View
+            style={[
+              styles.card,
+              styles.confirm,
+            ]}
+          >
             <Text style={styles.confirmTitle}>
               Log Out
             </Text>
 
-            <Text style={styles.confirmMessage}>
+            <Text style={styles.message}>
               Are you sure you want to log out?
             </Text>
 
-            <View style={styles.buttonRow}>
+            <View style={styles.row}>
               <Pressable
                 accessibilityRole="button"
-                disabled={loading}
+                disabled={disabled}
                 style={({ pressed }) => [
-                  styles.cancelButton,
-                  pressed && styles.pressed,
-                  loading && styles.disabled,
+                  styles.button,
+                  (pressed || disabled) &&
+                    styles.dim,
                 ]}
                 onPress={() =>
-                  setShowConfirmation(false)
+                  setConfirmLogout(false)
                 }
               >
                 <Text style={styles.cancelText}>
@@ -181,21 +493,22 @@ export default function ProfileScreen() {
 
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel="Confirm log out"
                 accessibilityState={{
-                  disabled: loading,
-                  busy: loading,
+                  disabled,
+                  busy: busy === 'logout',
                 }}
-                disabled={loading}
+                disabled={disabled}
                 style={({ pressed }) => [
+                  styles.button,
                   styles.confirmButton,
-                  pressed && styles.pressed,
-                  loading && styles.disabled,
+                  (pressed || disabled) &&
+                    styles.dim,
                 ]}
                 onPress={handleLogout}
               >
-                {loading ? (
+                {busy === 'logout' ? (
                   <ActivityIndicator
-                    size="small"
                     color="#FFFFFF"
                   />
                 ) : (
@@ -223,23 +536,33 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
 
-  profileCard: {
+  card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    padding: 24,
-    alignItems: 'center',
     borderWidth: 1,
     borderColor: '#E2E4EA',
+  },
+
+  profile: {
+    padding: 24,
+    alignItems: 'center',
   },
 
   avatar: {
     width: 100,
     height: 100,
     borderRadius: 50,
+    overflow: 'hidden',
     backgroundColor: '#E8E7F5',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
+  },
+
+  image: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
   },
 
   name: {
@@ -255,13 +578,41 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  infoCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    marginTop: 20,
+    gap: 10,
+  },
+
+  photoButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#E8E7F5',
+    borderRadius: 12,
+    minHeight: 46,
+    paddingHorizontal: 12,
+    gap: 6,
+  },
+
+  actionText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: primary,
+  },
+
+  link: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+
+  info: {
     padding: 16,
     marginTop: 16,
-    borderWidth: 1,
-    borderColor: '#E2E4EA',
   },
 
   infoRow: {
@@ -293,7 +644,7 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
 
-  logoutButton: {
+  logout: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -309,16 +660,12 @@ const styles = StyleSheet.create({
   logoutText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#DC2626',
+    color: red,
   },
 
-  confirmCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+  confirm: {
     padding: 20,
     marginTop: 20,
-    borderWidth: 1,
-    borderColor: '#E2E4EA',
   },
 
   confirmTitle: {
@@ -328,18 +675,18 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
 
-  confirmMessage: {
+  message: {
     fontSize: 14,
     color: '#64748B',
     marginBottom: 20,
   },
 
-  buttonRow: {
+  row: {
     flexDirection: 'row',
     gap: 12,
   },
 
-  cancelButton: {
+  button: {
     flex: 1,
     backgroundColor: '#F1F5F9',
     borderRadius: 12,
@@ -355,12 +702,7 @@ const styles = StyleSheet.create({
   },
 
   confirmButton: {
-    flex: 1,
-    backgroundColor: '#DC2626',
-    borderRadius: 12,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: red,
   },
 
   confirmText: {
@@ -369,27 +711,20 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 
-  errorContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  errorBox: {
     backgroundColor: '#FEF2F2',
     borderRadius: 12,
     padding: 12,
     marginTop: 16,
-    gap: 8,
   },
 
   errorText: {
-    flex: 1,
     fontSize: 13,
-    color: '#DC2626',
+    color: red,
+    lineHeight: 19,
   },
 
-  pressed: {
-    opacity: 0.8,
-  },
-
-  disabled: {
+  dim: {
     opacity: 0.6,
   },
 });
