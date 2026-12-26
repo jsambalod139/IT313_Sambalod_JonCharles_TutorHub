@@ -23,6 +23,7 @@ import StatusView from '@/components/StatusView';
 
 import { colors } from '@/theme/colors';
 import { useSessions } from '@/hooks/useSessions';
+import { useBookings } from '@/hooks/useBookings';
 import { useFilterStore } from '@/store/useFilterStore';
 import { filterSessions } from '@/utils/filterSessions';
 
@@ -50,6 +51,16 @@ export default function SessionsScreen() {
     retry,
   } = useSessions();
 
+  const {
+    bookings,
+    isBooked,
+    loading: bookingsLoading,
+    refreshing: bookingsRefreshing,
+    error: bookingsError,
+    refresh: refreshBookings,
+    retry: retryBookings,
+  } = useBookings();
+
   const query = useFilterStore(
     (state) => state.query,
   );
@@ -72,7 +83,21 @@ export default function SessionsScreen() {
     category,
   );
 
-  if (loading) {
+  async function handleRefresh() {
+    await Promise.all([
+      refresh(),
+      refreshBookings(),
+    ]);
+  }
+
+  async function handleRetry() {
+    await Promise.all([
+      retry(),
+      retryBookings(),
+    ]);
+  }
+
+  if (loading || bookingsLoading) {
     return (
       <SafeAreaView
         style={styles.container}
@@ -86,7 +111,7 @@ export default function SessionsScreen() {
     );
   }
 
-  if (error) {
+  if (error || bookingsError) {
     return (
       <SafeAreaView
         style={styles.container}
@@ -94,8 +119,12 @@ export default function SessionsScreen() {
       >
         <StatusView
           type="error"
-          message={error}
-          onRetry={retry}
+          message={
+            error ||
+            bookingsError ||
+            'Unable to load sessions.'
+          }
+          onRetry={handleRetry}
         />
       </SafeAreaView>
     );
@@ -151,14 +180,17 @@ export default function SessionsScreen() {
 
       <FlatList
         data={filteredSessions}
+        extraData={bookings}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
-            onRefresh={refresh}
+            refreshing={
+              refreshing || bookingsRefreshing
+            }
+            onRefresh={handleRefresh}
             colors={[colors.primary]}
             tintColor={colors.primary}
           />
@@ -180,7 +212,7 @@ export default function SessionsScreen() {
         renderItem={({ item }) => (
           <SessionCard
             session={item}
-            booked={false}
+            booked={isBooked(item.id)}
             onPress={() =>
               navigation.navigate('SessionDetails', {
                 sessionId: item.id,
