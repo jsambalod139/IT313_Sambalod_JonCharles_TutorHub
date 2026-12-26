@@ -7,10 +7,14 @@ import SessionsScreen from '../screens/SessionsScreen';
 import MyBookingsScreen from '../screens/MyBookingsScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 
+import { useBookings } from '@/hooks/useBookings';
+
 const Tab =
   createBottomTabNavigator<AppTabParamList>();
 
 export default function AppTabs() {
+  const { bookingCount } = useBookings();
+
   return (
     <Tab.Navigator
       initialRouteName="Sessions"
@@ -65,6 +69,18 @@ export default function AppTabs() {
         component={MyBookingsScreen}
         options={{
           title: 'My Bookings',
+
+          tabBarBadge:
+            bookingCount > 0
+              ? bookingCount
+              : undefined,
+
+          tabBarBadgeStyle: {
+            backgroundColor: '#DC2626',
+            color: '#FFFFFF',
+            fontSize: 11,
+            fontWeight: '700',
+          },
 
           tabBarIcon: ({ color, size }) => (
             <Ionicons
