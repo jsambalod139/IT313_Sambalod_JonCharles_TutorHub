@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   RefreshControl,
+  Pressable,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,6 +23,7 @@ import FilterChip from '@/components/FilterChip';
 import StatusView from '@/components/StatusView';
 
 import { colors } from '@/theme/colors';
+import { useAuth } from '@/context/AuthContext';
 import { useSessions } from '@/hooks/useSessions';
 import { useBookings } from '@/hooks/useBookings';
 import { useFilterStore } from '@/store/useFilterStore';
@@ -42,6 +44,10 @@ export default function SessionsScreen() {
     useNavigation<
       NativeStackNavigationProp<RootStackParamList>
     >();
+
+  const { session: authSession } = useAuth();
+
+  const userId = authSession?.user.id;
 
   const {
     sessions,
@@ -78,15 +84,48 @@ export default function SessionsScreen() {
     (state) => state.setCategory,
   );
 
+  const favorites = useFilterStore(
+    (state) => state.favorites,
+  );
+
+  const showFavorites = useFilterStore(
+    (state) => state.showFavorites,
+  );
+
+  const setShowFavorites = useFilterStore(
+    (state) => state.setShowFavorites,
+  );
+
+  const resetFilters = useFilterStore(
+    (state) => state.resetFilters,
+  );
+
+  // Favorites belonging to the current account
+  const userFavorites = userId
+    ? favorites[userId] ?? []
+    : [];
+
+  const favoriteSessions = sessions.filter(
+    (item) => userFavorites.includes(item.id),
+  );
+
+  const favoriteCount = favoriteSessions.length;
+
+  // Apply favorites filter
+  const visibleSessions = showFavorites
+    ? favoriteSessions
+    : sessions;
+
+  // Apply search and category filters
   const filteredSessions = filterSessions(
-    sessions,
+    visibleSessions,
     query,
     category,
   );
 
-  // Get all sessions booked by the current user
+  // Use the complete session list for conflict checks
   const bookedSessions = sessions.filter(
-    (session) => isBooked(session.id),
+    (item) => isBooked(item.id),
   );
 
   async function handleRefresh() {
@@ -101,6 +140,10 @@ export default function SessionsScreen() {
       retry(),
       retryBookings(),
     ]);
+  }
+
+  function handleFavoritesFilter() {
+    setShowFavorites(!showFavorites);
   }
 
   if (loading || bookingsLoading) {
@@ -184,6 +227,71 @@ export default function SessionsScreen() {
         </ScrollView>
       </View>
 
+      {/* Favorites filter */}
+      <View style={styles.favoriteRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Show favorites only"
+          accessibilityState={{
+            selected: showFavorites,
+          }}
+          onPress={handleFavoritesFilter}
+          style={({ pressed }) => [
+            styles.favoriteFilter,
+            showFavorites &&
+              styles.favoriteFilterActive,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons
+            name={
+              showFavorites
+                ? 'heart'
+                : 'heart-outline'
+            }
+            size={18}
+            color={
+              showFavorites
+                ? '#FFFFFF'
+                : '#DC2626'
+            }
+          />
+
+          <Text
+            style={[
+              styles.favoriteFilterText,
+              showFavorites &&
+                styles.favoriteFilterTextActive,
+            ]}
+          >
+            Favorites ({favoriteCount})
+          </Text>
+        </Pressable>
+
+        {(showFavorites ||
+          query.length > 0 ||
+          category !== 'All') && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={resetFilters}
+            style={({ pressed }) => [
+              styles.clearButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons
+              name="refresh-outline"
+              size={17}
+              color={colors.primary}
+            />
+
+            <Text style={styles.clearText}>
+              Clear filters
+            </Text>
+          </Pressable>
+        )}
+      </View>
+
       <FlatList
         data={filteredSessions}
         extraData={bookings}
@@ -204,16 +312,58 @@ export default function SessionsScreen() {
         ListHeaderComponent={
           <Text style={styles.sessionCount}>
             {filteredSessions.length}{' '}
-            {filteredSessions.length === 1
-              ? 'session'
-              : 'sessions'}
+            {showFavorites
+              ? filteredSessions.length === 1
+                ? 'favorite session'
+                : 'favorite sessions'
+              : filteredSessions.length === 1
+                ? 'session'
+                : 'sessions'}
           </Text>
         }
         ListEmptyComponent={
-          <StatusView
-            type="empty"
-            message="No sessions match your search."
-          />
+          showFavorites && favoriteCount === 0 ? (
+            <View style={styles.emptyContainer}>
+              <View style={styles.emptyIcon}>
+                <Ionicons
+                  name="heart-outline"
+                  size={48}
+                  color="#DC2626"
+                />
+              </View>
+
+              <Text style={styles.emptyTitle}>
+                No favorites yet
+              </Text>
+
+              <Text style={styles.emptyDescription}>
+                Tap the heart icon on a session
+                to save it to your favorites.
+              </Text>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={resetFilters}
+                style={({ pressed }) => [
+                  styles.browseButton,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.browseText}>
+                  Browse Sessions
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <StatusView
+              type="empty"
+              message={
+                showFavorites
+                  ? 'No favorites match your filters.'
+                  : 'No sessions match your search.'
+              }
+            />
+          )
         }
         renderItem={({ item }) => {
           const booked = isBooked(item.id);
@@ -283,6 +433,59 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
 
+  favoriteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    paddingHorizontal: 16,
+    marginTop: 6,
+    marginBottom: 4,
+    gap: 8,
+  },
+
+  favoriteFilter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    gap: 6,
+  },
+
+  favoriteFilterActive: {
+    backgroundColor: '#DC2626',
+    borderColor: '#DC2626',
+  },
+
+  favoriteFilterText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#DC2626',
+  },
+
+  favoriteFilterTextActive: {
+    color: '#FFFFFF',
+  },
+
+  clearButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    gap: 5,
+  },
+
+  clearText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+
   list: {
     paddingHorizontal: 16,
     paddingBottom: 24,
@@ -295,5 +498,56 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: 12,
     marginBottom: 12,
+  },
+
+  emptyContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 40,
+  },
+
+  emptyIcon: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+  },
+
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.text,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+
+  emptyDescription: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 21,
+    marginBottom: 20,
+  },
+
+  browseButton: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 22,
+    paddingVertical: 13,
+    borderRadius: 12,
+  },
+
+  browseText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+
+  pressed: {
+    opacity: 0.7,
   },
 });

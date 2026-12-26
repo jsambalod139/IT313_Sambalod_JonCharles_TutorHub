@@ -6,7 +6,12 @@ import {
   Platform,
 } from 'react-native';
 
+import { Ionicons } from '@expo/vector-icons';
+
 import type { TutorSession } from '../types/tutoring';
+
+import { useAuth } from '@/context/AuthContext';
+import { useFilterStore } from '@/store/useFilterStore';
 
 type Props = {
   session: TutorSession;
@@ -21,59 +26,127 @@ export default function SessionCard({
   conflict = false,
   onPress,
 }: Props) {
+  const { session: authSession } = useAuth();
+
+  const userId = authSession?.user.id;
+
+  const toggleFavorite = useFilterStore(
+    (state) => state.toggleFavorite,
+  );
+
+  const favorite = useFilterStore(
+    (state) =>
+      userId
+        ? (
+            state.favorites[userId] ?? []
+          ).includes(session.id)
+        : false,
+  );
+
+  function handleFavorite() {
+    if (!userId) {
+      return;
+    }
+
+    toggleFavorite(userId, session.id);
+  }
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [
+    <View
+      style={[
         styles.card,
         !booked && conflict && styles.conflictCard,
-        pressed && styles.pressed,
       ]}
     >
-      <View
-        style={[
-          styles.circle,
-          { backgroundColor: session.color },
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          `View ${session.subject} session details`
+        }
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.cardContent,
+          pressed && styles.pressed,
         ]}
       >
-        <Text style={styles.initial}>
-          {session.subject.charAt(0)}
-        </Text>
-      </View>
-
-      <View style={styles.content}>
-        <View style={styles.titleRow}>
-          <Text style={styles.subject}>
-            {session.subject}
+        <View
+          style={[
+            styles.circle,
+            { backgroundColor: session.color },
+          ]}
+        >
+          <Text style={styles.initial}>
+            {session.subject.charAt(0)}
           </Text>
-
-          {booked && (
-            <Text style={styles.badge}>
-              Booked
-            </Text>
-          )}
-
-          {!booked && conflict && (
-            <Text style={styles.conflictBadge}>
-              Conflict
-            </Text>
-          )}
         </View>
 
-        <Text style={styles.schedule}>
-          {session.category} · {session.day}{' '}
-          {session.start_time}
-        </Text>
+        <View style={styles.content}>
+          <View style={styles.titleRow}>
+            <Text style={styles.subject}>
+              {session.subject}
+            </Text>
 
-        <Text
-          style={styles.description}
-          numberOfLines={2}
-        >
-          {session.description}
-        </Text>
-      </View>
-    </Pressable>
+            {booked && (
+              <Text style={styles.badge}>
+                Booked
+              </Text>
+            )}
+
+            {!booked && conflict && (
+              <Text style={styles.conflictBadge}>
+                Conflict
+              </Text>
+            )}
+          </View>
+
+          <Text style={styles.schedule}>
+            {session.category} · {session.day}{' '}
+            {session.start_time}
+          </Text>
+
+          <Text
+            style={styles.description}
+            numberOfLines={2}
+          >
+            {session.description}
+          </Text>
+        </View>
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          favorite
+            ? `Remove ${session.subject} from favorites`
+            : `Add ${session.subject} to favorites`
+        }
+        accessibilityState={{
+          selected: favorite,
+          disabled: !userId,
+        }}
+        disabled={!userId}
+        onPress={handleFavorite}
+        style={({ pressed }) => [
+          styles.favoriteButton,
+          favorite && styles.favoriteActive,
+          pressed && styles.pressed,
+        ]}
+      >
+        <Ionicons
+          name={
+            favorite
+              ? 'heart'
+              : 'heart-outline'
+          }
+          size={24}
+          color={
+            favorite
+              ? '#DC2626'
+              : '#64748B'
+          }
+        />
+      </Pressable>
+    </View>
   );
 }
 
@@ -104,12 +177,18 @@ const styles = StyleSheet.create({
     }),
   },
 
+  cardContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+
   conflictCard: {
     borderColor: '#FCA5A5',
   },
 
   pressed: {
-    opacity: 0.8,
+    opacity: 0.7,
   },
 
   circle: {
@@ -142,6 +221,7 @@ const styles = StyleSheet.create({
     color: '#17172E',
     fontSize: 15,
     fontWeight: '700',
+    flexShrink: 1,
   },
 
   badge: {
@@ -175,5 +255,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     marginTop: 4,
+  },
+
+  favoriteButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 6,
+    backgroundColor: '#F8FAFC',
+  },
+
+  favoriteActive: {
+    backgroundColor: '#FEF2F2',
   },
 });
