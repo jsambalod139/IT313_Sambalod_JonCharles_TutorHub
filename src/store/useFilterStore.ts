@@ -11,6 +11,7 @@ import type { Category } from '@/types/tutoring';
 
 type FilterState = {
   query: string;
+
   category: Category | 'All';
 
   favorites: Record<string, number[]>;
@@ -33,14 +34,80 @@ type FilterState = {
     sessionId: number,
   ) => boolean;
 
-  setShowFavorites: (value: boolean) => void;
+  setShowFavorites: (
+    value: boolean,
+  ) => void;
 
   resetFilters: () => void;
 };
 
+type SavedFilters = Pick<
+  FilterState,
+  'query' | 'category' | 'favorites'
+>;
+
+const STORAGE_KEY = 'tutorhub:filter:v1';
+
+const LEGACY_KEY = 'tutorhub-filter-storage';
+
+// Persistent storage with support for older data.
+const filterStorage =
+  createJSONStorage<SavedFilters>(() => ({
+    async getItem(key) {
+      const current =
+        await AsyncStorage.getItem(key);
+
+      if (current !== null) {
+        return current;
+      }
+
+      // Restore filters from the previous key.
+      const previous =
+        await AsyncStorage.getItem(LEGACY_KEY);
+
+      if (!previous) {
+        return null;
+      }
+
+      const parsed = JSON.parse(previous);
+
+      const migrated = JSON.stringify({
+        state: {
+          query: parsed.state?.query ?? '',
+
+          category:
+            parsed.state?.category ?? 'All',
+
+          favorites:
+            parsed.state?.favorites ?? {},
+        },
+
+        version: 1,
+      });
+
+      await AsyncStorage.setItem(
+        key,
+        migrated,
+      );
+
+      await AsyncStorage
+        .removeItem(LEGACY_KEY)
+        .catch(() => undefined);
+
+      return migrated;
+    },
+
+    setItem: (key, value) =>
+      AsyncStorage.setItem(key, value),
+
+    removeItem: (key) =>
+      AsyncStorage.removeItem(key),
+  }));
+
 export const useFilterStore = create<FilterState>()(
   persist(
     (set, get) => ({
+      // Initial state
       query: '',
 
       category: 'All',
@@ -49,12 +116,19 @@ export const useFilterStore = create<FilterState>()(
 
       showFavorites: false,
 
+      // Update search text
       setQuery: (query) =>
-        set({ query }),
+        set({
+          query,
+        }),
 
+      // Update selected category
       setCategory: (category) =>
-        set({ category }),
+        set({
+          category,
+        }),
 
+      // Add or remove a favorite session
       toggleFavorite: (userId, sessionId) => {
         if (!userId) {
           return;
@@ -72,17 +146,22 @@ export const useFilterStore = create<FilterState>()(
               ? userFavorites.filter(
                   (id) => id !== sessionId,
                 )
-              : [...userFavorites, sessionId];
+              : [
+                  ...userFavorites,
+                  sessionId,
+                ];
 
           return {
             favorites: {
               ...state.favorites,
+
               [userId]: updatedFavorites,
             },
           };
         });
       },
 
+      // Check whether a session is a favorite
       isFavorite: (userId, sessionId) => {
         if (!userId) {
           return false;
@@ -96,11 +175,13 @@ export const useFilterStore = create<FilterState>()(
         );
       },
 
+      // Toggle favorites-only display
       setShowFavorites: (value) =>
         set({
           showFavorites: value,
         }),
 
+      // Reset search and category filters
       resetFilters: () =>
         set({
           query: '',
@@ -108,16 +189,20 @@ export const useFilterStore = create<FilterState>()(
           showFavorites: false,
         }),
     }),
+
     {
-      name: 'tutorhub-filter-storage',
+      name: STORAGE_KEY,
 
-      storage: createJSONStorage(
-        () => AsyncStorage,
-      ),
+      version: 1,
 
+      storage: filterStorage,
+
+      // Persist only the required data.
       partialize: (state) => ({
         query: state.query,
+
         category: state.category,
+
         favorites: state.favorites,
       }),
     },

@@ -1,339 +1,548 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  StyleSheet,
-  KeyboardAvoidingView,
+  ActivityIndicator,
+  Image,
+  Linking,
   Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
+
 import { Ionicons } from '@expo/vector-icons';
 
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import {
+  ImageManipulator,
+  SaveFormat,
+} from 'expo-image-manipulator';
 
-import type { AuthStackParamList } from '@/navigation/types';
+import {
+  getCameraPermissionsAsync,
+} from 'expo-image-picker';
 
-import FormField from '@/components/FormField';
-import PrimaryButton from '@/components/PrimaryButton';
+import { useAuth } from '@/context/AuthContext';
 
-import { signUp } from '@/services/authApi';
+import { signOut } from '@/services/authApi';
 
-type Props = NativeStackScreenProps<
-  AuthStackParamList,
-  'Register'
->;
+import {
+  pickProfileImage,
+  takeProfilePhoto,
+} from '@/services/device';
 
-export default function RegisterScreen({
-  navigation,
-}: Props) {
-  const [email, setEmail] = useState('');
+import {
+  useProfileStore,
+} from '@/store/useProfileStore';
 
-  const [password, setPassword] =
-    useState('');
+const primary = '#1B1464';
+const red = '#DC2626';
 
-  const [confirmPassword, setConfirmPassword] =
-    useState('');
+// Crop and compress the selected profile photo.
+async function makeAvatar(
+  uri: string,
+): Promise<string> {
+  const source = await ImageManipulator
+    .manipulate(uri)
+    .renderAsync();
 
-  const [showPassword, setShowPassword] =
+  const size = Math.min(
+    source.width,
+    source.height,
+  );
+
+  const square = await ImageManipulator
+    .manipulate(source)
+    .crop({
+      originX: Math.floor(
+        (source.width - size) / 2,
+      ),
+
+      originY: Math.floor(
+        (source.height - size) / 2,
+      ),
+
+      width: size,
+      height: size,
+    })
+    .resize({
+      width: 256,
+      height: 256,
+    })
+    .renderAsync();
+
+  const result = await square.saveAsync({
+    format: SaveFormat.JPEG,
+    compress: 0.8,
+    base64: true,
+  });
+
+  if (!result.base64) {
+    throw new Error('Photo conversion failed.');
+  }
+
+  return 'data:image/jpeg;base64,' + result.base64;
+}
+
+export default function ProfileScreen() {
+  const { session } = useAuth();
+
+  if (!session) {
+    return null;
+  }
+
+  return (
+    <StudentProfile
+      key={session.user.id}
+      userId={session.user.id}
+      email={session.user.email ?? ''}
+    />
+  );
+}
+
+type ProfileProps = {
+  userId: string;
+  email: string;
+};
+
+function StudentProfile({
+  userId,
+  email,
+}: ProfileProps) {
+  // Zustand persisted profile store.
+  const {
+    photo,
+    setPhoto,
+    persist,
+  } = useProfileStore(userId);
+
+  const [busy, setBusy] = useState<
+    'load' | 'photo' | 'logout' | null
+  >('load');
+
+  const [confirmLogout, setConfirmLogout] =
     useState(false);
 
-  const [showConfirmPassword, setShowConfirmPassword] =
+  const [blocked, setBlocked] =
     useState(false);
 
-  const [loading, setLoading] =
-    useState(false);
-
-  const [emailError, setEmailError] =
+  const [error, setError] =
     useState('');
 
-  const [passwordError, setPasswordError] =
-    useState('');
+  const disabled = busy !== null;
 
-  const [confirmError, setConfirmError] =
-    useState('');
+  // Restore the saved profile photo.
+  useEffect(() => {
+    let active = true;
 
-  const [registerError, setRegisterError] =
-    useState('');
+    async function loadPhoto() {
+      try {
+        await persist.rehydrate();
 
-  const [successMessage, setSuccessMessage] =
-    useState('');
+        if (!persist.hasHydrated()) {
+          throw new Error(
+            'Profile storage unavailable.',
+          );
+        }
+      } catch {
+        if (active) {
+          setError(
+            'Unable to load your profile photo.',
+          );
+        }
+      } finally {
+        if (active) {
+          setBusy(null);
+        }
+      }
+    }
 
-  async function handleRegister() {
-    if (loading) {
+    void loadPhoto();
+
+    return () => {
+      active = false;
+    };
+  }, [persist]);
+
+  // Handle camera, gallery and photo removal.
+  async function changePhoto(
+    action: 'camera' | 'gallery' | 'remove',
+  ) {
+    if (disabled) {
       return;
     }
 
-    setRegisterError('');
-    setSuccessMessage('');
-
-    const validEmail =
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
-        email.trim(),
-      );
-
-    const validPassword =
-      password.length >= 6;
-
-    const validConfirmPassword =
-      confirmPassword.length > 0 &&
-      password === confirmPassword;
-
-    setEmailError(
-      validEmail
-        ? ''
-        : 'Enter a valid email address.',
-    );
-
-    setPasswordError(
-      validPassword
-        ? ''
-        : 'Password must be at least 6 characters.',
-    );
-
-    setConfirmError(
-      validConfirmPassword
-        ? ''
-        : 'Passwords do not match.',
-    );
+    setError('');
+    setBlocked(false);
+    setConfirmLogout(false);
 
     if (
-      !validEmail ||
-      !validPassword ||
-      !validConfirmPassword
+      Platform.OS !== 'web' ||
+      action === 'remove'
     ) {
-      return;
+      setBusy('photo');
     }
 
     try {
-      setLoading(true);
+      if (action === 'remove') {
+        await setPhoto(null);
 
-      await signUp(email.trim(), password);
+        return;
+      }
 
-      setSuccessMessage(
-        'Registration submitted. Check your email if confirmation is required, then log in.',
-      );
+      const uri =
+        action === 'camera'
+          ? await takeProfilePhoto()
+          : await pickProfileImage();
 
-      setPassword('');
-      setConfirmPassword('');
+      if (!uri) {
+        return;
+      }
+
+      setBusy('photo');
+
+      const avatar = await makeAvatar(uri);
+
+      await setPhoto(avatar);
     } catch {
-      setRegisterError(
-        'Unable to register. Check your information and internet connection.',
+      // Restore the previously saved photo
+      // if the storage operation fails.
+      try {
+        await persist.rehydrate();
+      } catch {
+        // Keep the original operation error.
+      }
+
+      if (
+        action === 'camera' &&
+        Platform.OS !== 'web'
+      ) {
+        const permission =
+          await getCameraPermissionsAsync()
+            .catch(() => null);
+
+        if (permission && !permission.granted) {
+          setBlocked(!permission.canAskAgain);
+
+          setError(
+            permission.canAskAgain
+              ? 'Allow camera access to take a photo, or choose one from your gallery.'
+              : 'Camera access is blocked. Enable it in your device settings.',
+          );
+
+          return;
+        }
+      }
+
+      setError(
+        action === 'remove'
+          ? 'Unable to remove your photo. Please try again.'
+          : 'Unable to update your photo. Try another image or check your permissions.',
       );
     } finally {
-      setLoading(false);
+      setBusy(null);
+    }
+  }
+
+  // Handle account logout.
+  async function handleLogout() {
+    if (disabled) {
+      return;
+    }
+
+    setBusy('logout');
+    setError('');
+
+    try {
+      await signOut();
+    } catch {
+      setError(
+        'Unable to log out. Please try again.',
+      );
+
+      setConfirmLogout(false);
+    } finally {
+      setBusy(null);
     }
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView
-        style={styles.keyboard}
-        behavior={
-          Platform.OS === 'ios'
-            ? 'padding'
-            : undefined
-        }
+    <SafeAreaView
+      style={styles.container}
+      edges={['bottom']}
+    >
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
       >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.header}>
-            <View style={styles.logo}>
-              <Ionicons
-                name="school"
-                size={44}
-                color="#FFFFFF"
+        {/* Profile Card */}
+        <View style={[styles.card, styles.profile]}>
+          <View style={styles.avatar}>
+            {busy === 'load' || busy === 'photo' ? (
+              <ActivityIndicator
+                color={primary}
               />
-            </View>
-
-            <Text style={styles.appName}>
-              TutorHub
-            </Text>
-
-            <Text style={styles.subtitle}>
-              Campus Peer Tutoring
-            </Text>
+            ) : photo ? (
+              <Image
+                source={{ uri: photo }}
+                style={styles.image}
+                accessibilityLabel="Profile photo"
+                resizeMode="cover"
+              />
+            ) : (
+              <Ionicons
+                name="person-outline"
+                size={48}
+                color={primary}
+              />
+            )}
           </View>
 
-          <View style={styles.card}>
-            <Text style={styles.title}>
-              Create Account
-            </Text>
+          <Text style={styles.name}>
+            Student
+          </Text>
 
-            <Text style={styles.description}>
-              Register your student account.
-            </Text>
+          <Text style={styles.subtitle}>
+            TutorHub Student Account
+          </Text>
 
-            <FormField
-              label="Email"
-              placeholder="Enter your email"
-              value={email}
-              error={emailError}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="email"
-              editable={!loading}
-              onChangeText={(value) => {
-                setEmail(value);
-                setEmailError('');
-                setRegisterError('');
-                setSuccessMessage('');
-              }}
-            />
-
-            <View style={styles.passwordContainer}>
-              <FormField
-                label="Password"
-                placeholder="Enter your password"
-                value={password}
-                error={passwordError}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="new-password"
-                editable={!loading}
-                style={styles.passwordInput}
-                onChangeText={(value) => {
-                  setPassword(value);
-                  setPasswordError('');
-                  setConfirmError('');
-                  setRegisterError('');
-                  setSuccessMessage('');
-                }}
+          {/* Photo Actions */}
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={disabled}
+              style={({ pressed }) => [
+                styles.photoButton,
+                (pressed || disabled) &&
+                  styles.dim,
+              ]}
+              onPress={() =>
+                changePhoto('camera')
+              }
+            >
+              <Ionicons
+                name="camera-outline"
+                size={20}
+                color={primary}
               />
 
-              <Pressable
-                style={styles.eyeButton}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  showPassword
-                    ? 'Hide password'
-                    : 'Show password'
-                }
-                onPress={() =>
-                  setShowPassword(!showPassword)
-                }
-              >
-                <Ionicons
-                  name={
-                    showPassword
-                      ? 'eye-off-outline'
-                      : 'eye-outline'
-                  }
-                  size={22}
-                  color="#64748B"
-                />
-              </Pressable>
-            </View>
+              <Text style={styles.actionText}>
+                Take Photo
+              </Text>
+            </Pressable>
 
-            <View style={styles.passwordContainer}>
-              <FormField
-                label="Confirm Password"
-                placeholder="Confirm your password"
-                value={confirmPassword}
-                error={confirmError}
-                secureTextEntry={!showConfirmPassword}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="new-password"
-                editable={!loading}
-                style={styles.passwordInput}
-                onChangeText={(value) => {
-                  setConfirmPassword(value);
-                  setConfirmError('');
-                  setRegisterError('');
-                  setSuccessMessage('');
-                }}
-                onSubmitEditing={handleRegister}
+            <Pressable
+              accessibilityRole="button"
+              disabled={disabled}
+              style={({ pressed }) => [
+                styles.photoButton,
+                (pressed || disabled) &&
+                  styles.dim,
+              ]}
+              onPress={() =>
+                changePhoto('gallery')
+              }
+            >
+              <Ionicons
+                name="images-outline"
+                size={20}
+                color={primary}
               />
 
-              <Pressable
-                style={styles.eyeButton}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  showConfirmPassword
-                    ? 'Hide confirm password'
-                    : 'Show confirm password'
-                }
-                onPress={() =>
-                  setShowConfirmPassword(
-                    !showConfirmPassword,
-                  )
-                }
+              <Text style={styles.actionText}>
+                Choose Photo
+              </Text>
+            </Pressable>
+          </View>
+
+          {/* Remove Profile Photo */}
+          {photo && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={disabled}
+              style={styles.link}
+              onPress={() =>
+                changePhoto('remove')
+              }
+            >
+              <Text
+                style={[
+                  styles.actionText,
+                  { color: red },
+                ]}
               >
-                <Ionicons
-                  name={
-                    showConfirmPassword
-                      ? 'eye-off-outline'
-                      : 'eye-outline'
-                  }
-                  size={22}
-                  color="#64748B"
-                />
+                Remove Photo
+              </Text>
+            </Pressable>
+          )}
+        </View>
+
+        {/* Error Handling */}
+        {!!error && (
+          <View style={styles.errorBox}>
+            <Text
+              accessibilityRole="alert"
+              style={styles.errorText}
+            >
+              {error}
+            </Text>
+
+            {blocked && (
+              <Pressable
+                accessibilityRole="button"
+                style={styles.link}
+                onPress={() => {
+                  Linking.openSettings().catch(
+                    () =>
+                      setError(
+                        'Open your phone settings and allow camera access for this app.',
+                      ),
+                  );
+                }}
+              >
+                <Text style={styles.actionText}>
+                  Open Settings
+                </Text>
               </Pressable>
-            </View>
-
-            {!!registerError && (
-              <View style={styles.errorContainer}>
-                <Ionicons
-                  name="alert-circle-outline"
-                  size={20}
-                  color="#DC2626"
-                />
-
-                <Text style={styles.errorText}>
-                  {registerError}
-                </Text>
-              </View>
             )}
+          </View>
+        )}
 
-            {!!successMessage && (
-              <View style={styles.successContainer}>
-                <Ionicons
-                  name="checkmark-circle-outline"
-                  size={20}
-                  color="#16A34A"
-                />
-
-                <Text style={styles.successText}>
-                  {successMessage}
-                </Text>
-              </View>
-            )}
-
-            <PrimaryButton
-              title="Register"
-              onPress={handleRegister}
-              loading={loading}
-              disabled={loading}
+        {/* Account Information */}
+        <View style={[styles.card, styles.info]}>
+          {/* Student Role */}
+          <View style={styles.infoRow}>
+            <Ionicons
+              name="school-outline"
+              size={22}
+              color={primary}
             />
 
-            <View style={styles.loginContainer}>
-              <Text style={styles.loginText}>
-                Already have an account?
+            <View style={styles.infoContent}>
+              <Text style={styles.label}>
+                Role
               </Text>
 
+              <Text style={styles.value}>
+                Student
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.divider} />
+
+          {/* Authenticated User Email */}
+          <View style={styles.infoRow}>
+            <Ionicons
+              name="mail-outline"
+              size={22}
+              color={primary}
+            />
+
+            <View style={styles.infoContent}>
+              <Text style={styles.label}>
+                Email
+              </Text>
+
+              <Text style={styles.value}>
+                {email}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Logout Button */}
+        {!confirmLogout ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={disabled}
+            style={({ pressed }) => [
+              styles.logout,
+              (pressed || disabled) &&
+                styles.dim,
+            ]}
+            onPress={() => {
+              setError('');
+              setBlocked(false);
+              setConfirmLogout(true);
+            }}
+          >
+            <Ionicons
+              name="log-out-outline"
+              size={22}
+              color={red}
+            />
+
+            <Text style={styles.logoutText}>
+              Log Out
+            </Text>
+          </Pressable>
+        ) : (
+          <View
+            style={[
+              styles.card,
+              styles.confirm,
+            ]}
+          >
+            <Text style={styles.confirmTitle}>
+              Log Out
+            </Text>
+
+            <Text style={styles.message}>
+              Are you sure you want to log out?
+            </Text>
+
+            <View style={styles.row}>
               <Pressable
-                disabled={loading}
+                accessibilityRole="button"
+                disabled={disabled}
+                style={({ pressed }) => [
+                  styles.button,
+                  (pressed || disabled) &&
+                    styles.dim,
+                ]}
                 onPress={() =>
-                  navigation.navigate('Login')
+                  setConfirmLogout(false)
                 }
               >
-                <Text style={styles.loginLink}>
-                  Log In
+                <Text style={styles.cancelText}>
+                  Cancel
                 </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Confirm log out"
+                accessibilityState={{
+                  disabled,
+                  busy: busy === 'logout',
+                }}
+                disabled={disabled}
+                style={({ pressed }) => [
+                  styles.button,
+                  styles.confirmButton,
+                  (pressed || disabled) &&
+                    styles.dim,
+                ]}
+                onPress={handleLogout}
+              >
+                {busy === 'logout' ? (
+                  <ActivityIndicator
+                    color="#FFFFFF"
+                  />
+                ) : (
+                  <Text style={styles.confirmText}>
+                    Log Out
+                  </Text>
+                )}
               </Pressable>
             </View>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -344,150 +553,200 @@ const styles = StyleSheet.create({
     backgroundColor: '#F3F4F8',
   },
 
-  keyboard: {
-    flex: 1,
-  },
-
   content: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 40,
+    padding: 16,
+    paddingBottom: 32,
   },
 
-  header: {
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E4EA',
+  },
+
+  profile: {
+    padding: 24,
     alignItems: 'center',
-    marginBottom: 32,
   },
 
-  logo: {
-    width: 88,
-    height: 88,
-    borderRadius: 24,
-    backgroundColor: '#1B1464',
+  avatar: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    overflow: 'hidden',
+    backgroundColor: '#E8E7F5',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
 
-  appName: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: '#1B1464',
+  image: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+  },
+
+  name: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#17172E',
   },
 
   subtitle: {
     fontSize: 14,
     color: '#64748B',
     marginTop: 6,
+    textAlign: 'center',
   },
 
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: '#E2E4EA',
-
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000000',
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-        shadowOffset: {
-          width: 0,
-          height: 4,
-        },
-      },
-
-      android: {
-        elevation: 3,
-      },
-    }),
-  },
-
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#17172E',
-    marginBottom: 6,
-  },
-
-  description: {
-    fontSize: 14,
-    color: '#64748B',
-    marginBottom: 24,
-  },
-
-  passwordContainer: {
-    position: 'relative',
-  },
-
-  passwordInput: {
-    paddingRight: 50,
-  },
-
-  eyeButton: {
-    position: 'absolute',
-    right: 4,
-    top: 26,
-    width: 44,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  errorContainer: {
+  actions: {
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FEF2F2',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 16,
-    gap: 8,
-  },
-
-  errorText: {
-    flex: 1,
-    fontSize: 13,
-    color: '#DC2626',
-    lineHeight: 19,
-  },
-
-  successContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F0FDF4',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 16,
-    gap: 8,
-  },
-
-  successText: {
-    flex: 1,
-    fontSize: 13,
-    color: '#16A34A',
-    lineHeight: 19,
-  },
-
-  loginContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
     flexWrap: 'wrap',
-    marginTop: 22,
+    justifyContent: 'center',
+    marginTop: 20,
+    gap: 10,
+  },
+
+  photoButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#E8E7F5',
+    borderRadius: 12,
+    minHeight: 46,
+    paddingHorizontal: 12,
     gap: 6,
   },
 
-  loginText: {
+  actionText: {
     fontSize: 14,
-    color: '#64748B',
+    fontWeight: '600',
+    color: primary,
   },
 
-  loginLink: {
-    fontSize: 14,
+  link: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+
+  info: {
+    padding: 16,
+    marginTop: 16,
+  },
+
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+  },
+
+  infoContent: {
+    flex: 1,
+    marginLeft: 14,
+  },
+
+  label: {
+    fontSize: 12,
+    color: '#64748B',
+    marginBottom: 4,
+  },
+
+  value: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#17172E',
+  },
+
+  divider: {
+    height: 1,
+    backgroundColor: '#E2E4EA',
+    marginVertical: 8,
+  },
+
+  logout: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 12,
+    minHeight: 52,
+    marginTop: 20,
+    gap: 8,
+  },
+
+  logoutText: {
+    fontSize: 16,
     fontWeight: '700',
-    color: '#1B1464',
+    color: red,
+  },
+
+  confirm: {
+    padding: 20,
+    marginTop: 20,
+  },
+
+  confirmTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#17172E',
+    marginBottom: 8,
+  },
+
+  message: {
+    fontSize: 14,
+    color: '#64748B',
+    marginBottom: 20,
+  },
+
+  row: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+
+  button: {
+    flex: 1,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  cancelText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#475569',
+  },
+
+  confirmButton: {
+    backgroundColor: red,
+  },
+
+  confirmText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+
+  errorBox: {
+    backgroundColor: '#FEF2F2',
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 16,
+  },
+
+  errorText: {
+    fontSize: 13,
+    color: red,
+    lineHeight: 19,
+  },
+
+  dim: {
+    opacity: 0.6,
   },
 });
