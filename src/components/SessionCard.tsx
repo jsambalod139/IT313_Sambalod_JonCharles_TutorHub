@@ -1,4 +1,9 @@
 import {
+  memo,
+  useCallback,
+} from 'react';
+
+import {
   View,
   Text,
   Pressable,
@@ -17,10 +22,10 @@ type Props = {
   session: TutorSession;
   booked: boolean;
   conflict?: boolean;
-  onPress: () => void;
+  onPress: (sessionId: number) => void;
 };
 
-export default function SessionCard({
+function SessionCard({
   session,
   booked,
   conflict = false,
@@ -43,13 +48,17 @@ export default function SessionCard({
         : false,
   );
 
-  function handleFavorite() {
+  const handleFavorite = useCallback(() => {
     if (!userId) {
       return;
     }
 
     toggleFavorite(userId, session.id);
-  }
+  }, [userId, toggleFavorite, session.id]);
+
+  const handlePress = useCallback(() => {
+    onPress(session.id);
+  }, [onPress, session.id]);
 
   return (
     <View
@@ -63,7 +72,7 @@ export default function SessionCard({
         accessibilityLabel={
           `View ${session.subject} session details`
         }
-        onPress={onPress}
+        onPress={handlePress}
         style={({ pressed }) => [
           styles.cardContent,
           pressed && styles.pressed,
@@ -271,3 +280,5 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
   },
 });
+
+export default memo(SessionCard);

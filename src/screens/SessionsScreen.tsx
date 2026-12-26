@@ -1,4 +1,9 @@
 import {
+  useCallback,
+  useMemo,
+} from 'react';
+
+import {
   View,
   Text,
   TextInput,
@@ -9,6 +14,8 @@ import {
   Pressable,
 } from 'react-native';
 
+import type { ListRenderItem } from 'react-native';
+
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -16,7 +23,11 @@ import { useNavigation } from '@react-navigation/native';
 
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '@/navigation/types';
-import type { Category } from '@/types/tutoring';
+
+import type {
+  Category,
+  TutorSession,
+} from '@/types/tutoring';
 
 import SessionCard from '@/components/SessionCard';
 import FilterChip from '@/components/FilterChip';
@@ -39,6 +50,10 @@ const categories: (Category | 'All')[] = [
   'Business',
 ];
 
+function keyExtractor(item: TutorSession) {
+  return String(item.id);
+}
+
 export default function SessionsScreen() {
   const navigation =
     useNavigation<
@@ -60,7 +75,6 @@ export default function SessionsScreen() {
 
   const {
     bookings,
-    isBooked,
     loading: bookingsLoading,
     refreshing: bookingsRefreshing,
     error: bookingsError,
@@ -100,51 +114,128 @@ export default function SessionsScreen() {
     (state) => state.resetFilters,
   );
 
-  // Favorites belonging to the current account
-  const userFavorites = userId
-    ? favorites[userId] ?? []
-    : [];
+  // Memoized favorite sessions
+  const favoriteSessions = useMemo(() => {
+    const userFavorites = userId
+      ? favorites[userId] ?? []
+      : [];
 
-  const favoriteSessions = sessions.filter(
-    (item) => userFavorites.includes(item.id),
-  );
+    const favoriteIds = new Set(userFavorites);
+
+    return sessions.filter(
+      (item) => favoriteIds.has(item.id),
+    );
+  }, [sessions, favorites, userId]);
 
   const favoriteCount = favoriteSessions.length;
 
-  // Apply favorites filter
-  const visibleSessions = showFavorites
-    ? favoriteSessions
-    : sessions;
+  // Memoized search and category filtering
+  const filteredSessions = useMemo(() => {
+    const visibleSessions = showFavorites
+      ? favoriteSessions
+      : sessions;
 
-  // Apply search and category filters
-  const filteredSessions = filterSessions(
-    visibleSessions,
+    return filterSessions(
+      visibleSessions,
+      query,
+      category,
+    );
+  }, [
+    sessions,
+    favoriteSessions,
+    showFavorites,
     query,
     category,
+  ]);
+
+  // Memoized booking IDs for faster lookups
+  const bookedIds = useMemo(() => {
+    return new Set(
+      bookings.map(
+        (booking) => booking.session_id,
+      ),
+    );
+  }, [bookings]);
+
+  // All booked sessions for conflict checking
+  const bookedSessions = useMemo(() => {
+    return sessions.filter(
+      (item) => bookedIds.has(item.id),
+    );
+  }, [sessions, bookedIds]);
+
+  // Memoized conflicting session IDs
+  const conflictIds = useMemo(() => {
+    const ids = new Set<number>();
+
+    for (const item of sessions) {
+      if (
+        !bookedIds.has(item.id) &&
+        hasConflict(item, bookedSessions) !== null
+      ) {
+        ids.add(item.id);
+      }
+    }
+
+    return ids;
+  }, [sessions, bookedIds, bookedSessions]);
+
+  // Stable navigation callback
+  const handleSessionPress = useCallback(
+    (sessionId: number) => {
+      navigation.navigate('SessionDetails', {
+        sessionId,
+      });
+    },
+    [navigation],
   );
 
-  // Use the complete session list for conflict checks
-  const bookedSessions = sessions.filter(
-    (item) => isBooked(item.id),
+  // Stable FlatList render callback
+  const renderSession = useCallback<
+    ListRenderItem<TutorSession>
+  >(
+    ({ item }) => {
+      const booked = bookedIds.has(item.id);
+
+      const conflict = conflictIds.has(item.id);
+
+      return (
+        <SessionCard
+          session={item}
+          booked={booked}
+          conflict={conflict}
+          onPress={handleSessionPress}
+        />
+      );
+    },
+    [
+      bookedIds,
+      conflictIds,
+      handleSessionPress,
+    ],
   );
 
-  async function handleRefresh() {
+  const handleRefresh = useCallback(async () => {
     await Promise.all([
       refresh(),
       refreshBookings(),
     ]);
-  }
+  }, [refresh, refreshBookings]);
 
-  async function handleRetry() {
+  const handleRetry = useCallback(async () => {
     await Promise.all([
       retry(),
       retryBookings(),
     ]);
-  }
+  }, [retry, retryBookings]);
 
-  function handleFavoritesFilter() {
+  const handleFavoritesFilter = useCallback(() => {
     setShowFavorites(!showFavorites);
-  }
+  }, [setShowFavorites, showFavorites]);
+
+  const handleClearSearch = useCallback(() => {
+    setQuery('');
+  }, [setQuery]);
 
   if (loading || bookingsLoading) {
     return (
@@ -184,6 +275,7 @@ export default function SessionsScreen() {
       style={styles.container}
       edges={['bottom']}
     >
+      {/* Search bar */}
       <View style={styles.searchContainer}>
         <Ionicons
           name="search-outline"
@@ -205,11 +297,12 @@ export default function SessionsScreen() {
             name="close-circle"
             size={20}
             color={colors.textSecondary}
-            onPress={() => setQuery('')}
+            onPress={handleClearSearch}
           />
         )}
       </View>
 
+      {/* Category filters */}
       <View style={styles.filterContainer}>
         <ScrollView
           horizontal
@@ -292,10 +385,12 @@ export default function SessionsScreen() {
         )}
       </View>
 
+      {/* Optimized session list */}
       <FlatList
         data={filteredSessions}
         extraData={bookings}
-        keyExtractor={(item) => String(item.id)}
+        keyExtractor={keyExtractor}
+        renderItem={renderSession}
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -365,32 +460,6 @@ export default function SessionsScreen() {
             />
           )
         }
-        renderItem={({ item }) => {
-          const booked = isBooked(item.id);
-
-          const conflict =
-            !booked &&
-            hasConflict(
-              item,
-              bookedSessions,
-            ) !== null;
-
-          return (
-            <SessionCard
-              session={item}
-              booked={booked}
-              conflict={conflict}
-              onPress={() =>
-                navigation.navigate(
-                  'SessionDetails',
-                  {
-                    sessionId: item.id,
-                  },
-                )
-              }
-            />
-          );
-        }}
       />
     </SafeAreaView>
   );
