@@ -11,6 +11,7 @@ import {
   Platform,
 } from 'react-native';
 
+import { Ionicons } from '@expo/vector-icons';
 import { useHeaderHeight } from '@react-navigation/elements';
 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -24,6 +25,7 @@ import { colors } from '@/theme/colors';
 import { useSessions } from '@/hooks/useSessions';
 import { useBookings } from '@/hooks/useBookings';
 import { useBookSession } from '@/hooks/useBookSession';
+import { hasConflict } from '@/utils/hasConflict';
 
 type Props = NativeStackScreenProps<
   RootStackParamList,
@@ -76,6 +78,19 @@ export default function BookSessionScreen({
   const alreadyBooked = isBooked(sessionId);
 
   const submitting = bookSession.isPending;
+
+  // Get the student's existing booked sessions
+  const bookedSessions = sessions.filter(
+    (item) =>
+      item.id !== sessionId &&
+      isBooked(item.id),
+  );
+
+  // Check for overlapping schedules
+  const conflictingSession =
+    session && !alreadyBooked
+      ? hasConflict(session, bookedSessions)
+      : null;
 
   async function handleSubmit() {
     if (submitting || !session) {
@@ -253,6 +268,56 @@ export default function BookSessionScreen({
           </View>
         </View>
 
+        {/* Schedule conflict warning */}
+        {conflictingSession && (
+          <View
+            style={styles.conflictContainer}
+            accessibilityRole="alert"
+          >
+            <View style={styles.conflictHeader}>
+              <Ionicons
+                name="warning-outline"
+                size={24}
+                color="#B45309"
+              />
+
+              <Text style={styles.conflictTitle}>
+                Schedule Conflict
+              </Text>
+            </View>
+
+            <Text style={styles.conflictMessage}>
+              This session overlaps with your existing
+              booking for{' '}
+              <Text style={styles.conflictSubject}>
+                {conflictingSession.subject}
+              </Text>
+              .
+            </Text>
+
+            <View style={styles.conflictSchedule}>
+              <Ionicons
+                name="calendar-outline"
+                size={18}
+                color="#92400E"
+              />
+
+              <Text style={styles.conflictTime}>
+                {conflictingSession.day}
+                {' · '}
+                {conflictingSession.start_time}
+                {' - '}
+                {conflictingSession.end_time}
+              </Text>
+            </View>
+
+            <Text style={styles.conflictNote}>
+              You can still book this session if you
+              wish to continue.
+            </Text>
+          </View>
+        )}
+
         <View style={styles.formCard}>
           <Text style={styles.title}>
             Booking Information
@@ -301,7 +366,9 @@ export default function BookSessionScreen({
             title={
               alreadyBooked
                 ? 'Already Booked'
-                : 'Confirm Booking'
+                : conflictingSession
+                  ? 'Book anyway'
+                  : 'Confirm Booking'
             }
             onPress={handleSubmit}
             loading={submitting}
@@ -373,6 +440,61 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textSecondary,
     marginTop: 4,
+  },
+
+  conflictContainer: {
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+  },
+
+  conflictHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+
+  conflictTitle: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+
+  conflictMessage: {
+    fontSize: 14,
+    color: '#92400E',
+    lineHeight: 21,
+  },
+
+  conflictSubject: {
+    fontWeight: '700',
+    color: '#78350F',
+  },
+
+  conflictSchedule: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 10,
+    gap: 8,
+  },
+
+  conflictTime: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#92400E',
+  },
+
+  conflictNote: {
+    fontSize: 13,
+    color: '#92400E',
+    marginTop: 10,
+    lineHeight: 19,
   },
 
   formCard: {
