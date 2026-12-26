@@ -1,8 +1,19 @@
 import { Platform } from 'react-native';
 
+import { isRunningInExpoGo } from 'expo';
+
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
+
+const useCustomChannel =
+  Platform.OS === 'android' &&
+  !isRunningInExpoGo();
+
+export const REMINDER_SECONDS = 10;
+
+export const PERMISSION_ERROR =
+  'Allow notifications in your device settings to set reminders.';
 
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
@@ -94,10 +105,16 @@ export async function getCurrentLocation(): Promise<{
       accuracy: Location.Accuracy.High,
     });
 
+  const {
+    latitude,
+    longitude,
+    accuracy,
+  } = location.coords;
+
   return {
-    latitude: location.coords.latitude,
-    longitude: location.coords.longitude,
-    accuracy: location.coords.accuracy,
+    latitude,
+    longitude,
+    accuracy,
   };
 }
 
@@ -106,7 +123,7 @@ export async function requestNotificationPermission(): Promise<boolean> {
     return false;
   }
 
-  if (Platform.OS === 'android') {
+  if (useCustomChannel) {
     await Notifications.setNotificationChannelAsync(
       'reminders',
       {
@@ -120,26 +137,27 @@ export async function requestNotificationPermission(): Promise<boolean> {
     );
   }
 
-  const existingPermission =
+  const current =
     await Notifications.getPermissionsAsync();
 
-  if (existingPermission.granted) {
+  if (current.granted) {
     return true;
   }
 
-  if (!existingPermission.canAskAgain) {
+  if (!current.canAskAgain) {
     return false;
   }
 
-  const permission =
+  const requested =
     await Notifications.requestPermissionsAsync();
 
-  return permission.granted;
+  return requested.granted;
 }
 
 export async function scheduleReminder(
   subject: string,
   room: string,
+  reminderId?: string,
 ): Promise<string> {
   if (Platform.OS === 'web') {
     throw new Error(
@@ -151,30 +169,33 @@ export async function scheduleReminder(
     await requestNotificationPermission();
 
   if (!granted) {
-    throw new Error(
-      'Notification permission is required for reminders.',
-    );
+    throw new Error(PERMISSION_ERROR);
   }
 
-  const notificationId =
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: 'TutorHub Reminder',
-        body: `Your ${subject} tutoring session is at ${room}.`,
-        sound: 'default',
-      },
+  return Notifications.scheduleNotificationAsync({
+    ...(reminderId
+      ? { identifier: reminderId }
+      : {}),
 
-      trigger: {
-        type: Notifications
-          .SchedulableTriggerInputTypes
-          .TIME_INTERVAL,
-        seconds: 10,
-        repeats: false,
-        channelId: 'reminders',
-      },
-    });
+    content: {
+      title: 'TutorHub Reminder',
+      body: subject + ' · ' + room,
+      sound: 'default',
+    },
 
-  return notificationId;
+    trigger: {
+      type: Notifications
+        .SchedulableTriggerInputTypes
+        .TIME_INTERVAL,
+
+      seconds: REMINDER_SECONDS,
+      repeats: false,
+
+      ...(useCustomChannel
+        ? { channelId: 'reminders' }
+        : {}),
+    },
+  });
 }
 
 export async function cancelReminder(
@@ -186,7 +207,8 @@ export async function cancelReminder(
     );
   }
 
-  await Notifications.cancelScheduledNotificationAsync(
-    notificationId,
-  );
+  await Notifications
+    .cancelScheduledNotificationAsync(
+      notificationId,
+    );
 }

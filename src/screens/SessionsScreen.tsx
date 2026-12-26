@@ -26,6 +26,7 @@ import { useSessions } from '@/hooks/useSessions';
 import { useBookings } from '@/hooks/useBookings';
 import { useFilterStore } from '@/store/useFilterStore';
 import { filterSessions } from '@/utils/filterSessions';
+import { hasConflict } from '@/utils/hasConflict';
 
 const categories: (Category | 'All')[] = [
   'All',
@@ -81,6 +82,11 @@ export default function SessionsScreen() {
     sessions,
     query,
     category,
+  );
+
+  // Get all sessions booked by the current user
+  const bookedSessions = sessions.filter(
+    (session) => isBooked(session.id),
   );
 
   async function handleRefresh() {
@@ -209,17 +215,32 @@ export default function SessionsScreen() {
             message="No sessions match your search."
           />
         }
-        renderItem={({ item }) => (
-          <SessionCard
-            session={item}
-            booked={isBooked(item.id)}
-            onPress={() =>
-              navigation.navigate('SessionDetails', {
-                sessionId: item.id,
-              })
-            }
-          />
-        )}
+        renderItem={({ item }) => {
+          const booked = isBooked(item.id);
+
+          const conflict =
+            !booked &&
+            hasConflict(
+              item,
+              bookedSessions,
+            ) !== null;
+
+          return (
+            <SessionCard
+              session={item}
+              booked={booked}
+              conflict={conflict}
+              onPress={() =>
+                navigation.navigate(
+                  'SessionDetails',
+                  {
+                    sessionId: item.id,
+                  },
+                )
+              }
+            />
+          );
+        }}
       />
     </SafeAreaView>
   );

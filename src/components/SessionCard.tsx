@@ -11,19 +11,23 @@ import type { TutorSession } from '../types/tutoring';
 type Props = {
   session: TutorSession;
   booked: boolean;
+  conflict?: boolean;
   onPress: () => void;
 };
 
 export default function SessionCard({
   session,
   booked,
+  conflict = false,
   onPress,
 }: Props) {
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [
         styles.card,
+        !booked && conflict && styles.conflictCard,
         pressed && styles.pressed,
       ]}
     >
@@ -47,6 +51,12 @@ export default function SessionCard({
           {booked && (
             <Text style={styles.badge}>
               Booked
+            </Text>
+          )}
+
+          {!booked && conflict && (
+            <Text style={styles.conflictBadge}>
+              Conflict
             </Text>
           )}
         </View>
@@ -94,6 +104,10 @@ const styles = StyleSheet.create({
     }),
   },
 
+  conflictCard: {
+    borderColor: '#FCA5A5',
+  },
+
   pressed: {
     opacity: 0.8,
   },
@@ -135,6 +149,16 @@ const styles = StyleSheet.create({
     color: '#17172E',
     fontSize: 10,
     fontWeight: '600',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+
+  conflictBadge: {
+    backgroundColor: '#FEE2E2',
+    color: '#DC2626',
+    fontSize: 10,
+    fontWeight: '700',
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 8,

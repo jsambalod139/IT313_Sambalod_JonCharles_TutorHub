@@ -1,4 +1,6 @@
 import {
+  useCallback,
+  useRef,
   useLayoutEffect,
   useState,
 } from 'react';
@@ -10,9 +12,15 @@ import {
   Pressable,
   StyleSheet,
   ActivityIndicator,
+  Platform,
+  AppState,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
+
+import { useFocusEffect } from '@react-navigation/native';
+
+import * as Notifications from 'expo-notifications';
 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '@/navigation/types';
@@ -20,7 +28,25 @@ import type { RootStackParamList } from '@/navigation/types';
 import { colors } from '@/theme/colors';
 import { useSessions } from '@/hooks/useSessions';
 import { useBookings } from '@/hooks/useBookings';
-import { useCancelBooking } from '@/hooks/useBookSession';
+
+import {
+  getCurrentLocation,
+  scheduleReminder,
+  REMINDER_SECONDS,
+  PERMISSION_ERROR,
+  cancelReminder,
+} from '@/services/device';
+
+import {
+  distanceM,
+  canCheckIn,
+  CHECK_IN_RADIUS_M,
+} from '@/utils/distance';
+
+import {
+  useCheckInBooking,
+  useCancelBooking,
+} from '@/hooks/useBookSession';
 
 import StatusView from '@/components/StatusView';
 
@@ -51,11 +77,25 @@ export default function SessionDetailsScreen({
 
   const cancelBooking = useCancelBooking();
 
+  const checkIn = useCheckInBooking();
+
   const [showConfirmation, setShowConfirmation] =
     useState(false);
 
-  const [cancelError, setCancelError] =
+  const [actionError, setActionError] =
     useState('');
+
+  const [busy, setBusy] = useState<
+    'gps' | 'reminder' | 'cancel' | null
+  >(null);
+
+  const [notice, setNotice] =
+    useState('');
+
+  const [scheduled, setScheduled] =
+    useState(false);
+
+  const locked = useRef(false);
 
   const session = sessions.find(
     (item) => item.id === sessionId,
@@ -64,32 +104,276 @@ export default function SessionDetailsScreen({
   const booking =
     getBookingBySessionId(sessionId);
 
-  const cancelling = cancelBooking.isPending;
+  const disabled = busy !== null;
+
+  const reminderId = booking
+    ? 'tutorhub-booking-' + booking.id
+    : null;
+
+  useFocusEffect(
+    useCallback(() => {
+      setScheduled(false);
+
+      if (!reminderId || Platform.OS === 'web') {
+        return;
+      }
+
+      let active = true;
+      let revision = 0;
+
+      async function sync() {
+        const current = ++revision;
+
+        try {
+          const pending =
+            await Notifications
+              .getAllScheduledNotificationsAsync();
+
+          if (
+            active &&
+            current === revision &&
+            !locked.current
+          ) {
+            setScheduled(
+              pending.some(
+                (item) =>
+                  item.identifier === reminderId,
+              ),
+            );
+          }
+        } catch {
+          // Check again when the reminder button is pressed.
+        }
+      }
+
+      void sync();
+
+      const lifecycle =
+        AppState.addEventListener(
+          'change',
+          (state) => {
+            if (state === 'active') {
+              void sync();
+            }
+          },
+        );
+
+      const received =
+        Notifications.addNotificationReceivedListener(
+          (event) => {
+            if (
+              event.request.identifier === reminderId
+            ) {
+              revision++;
+
+              setScheduled(false);
+              setNotice('');
+            }
+          },
+        );
+
+      return () => {
+        active = false;
+
+        lifecycle.remove();
+        received.remove();
+      };
+    }, [reminderId]),
+  );
 
   useLayoutEffect(() => {
     navigation.setOptions({
-      title: session?.subject ?? 'Session Details',
+      title:
+        session?.subject ?? 'Session Details',
     });
   }, [navigation, session?.subject]);
 
-  async function handleCancelBooking() {
-    if (!booking || cancelling) {
+  async function runAction(
+    action: 'gps' | 'reminder' | 'cancel',
+  ) {
+    if (
+      !booking ||
+      !session ||
+      !reminderId ||
+      locked.current
+    ) {
       return;
     }
 
+    locked.current = true;
+
+    setBusy(action);
+    setActionError('');
+    setNotice('');
+
+    let failure =
+      'Unable to cancel this booking. Please try again.';
+
     try {
-      setCancelError('');
+      if (action === 'gps') {
+        if (booking.checked_in) {
+          return;
+        }
+
+        failure =
+          'Unable to get your location. Enable GPS and allow location access.';
+
+        const { latitude, longitude } =
+          await getCurrentLocation();
+
+        const { lat, lng } = session;
+
+        if (
+          ![latitude, longitude, lat, lng].every(
+            Number.isFinite,
+          ) ||
+          Math.abs(latitude) > 90 ||
+          Math.abs(lat) > 90 ||
+          Math.abs(longitude) > 180 ||
+          Math.abs(lng) > 180
+        ) {
+          setActionError(
+            'Location data is unavailable. Check the room coordinates.',
+          );
+
+          return;
+        }
+
+        const meters = distanceM(
+          latitude,
+          longitude,
+          lat,
+          lng,
+        );
+
+        if (!canCheckIn(meters)) {
+          setActionError(
+            'Check-in denied. You are ' +
+              Math.ceil(meters) +
+              ' m from the room. Move within ' +
+              CHECK_IN_RADIUS_M +
+              ' m and try again.',
+          );
+
+          return;
+        }
+
+        failure =
+          'Unable to save your check-in. Check your connection and retry.';
+
+        await checkIn.mutateAsync(
+          booking.id,
+        );
+
+        setNotice(
+          'Checked in successfully.',
+        );
+
+        return;
+      }
+
+      if (action === 'reminder') {
+        if (Platform.OS === 'web') {
+          setActionError(
+            'Open TutorHub on your phone to set a reminder.',
+          );
+
+          return;
+        }
+
+        failure =
+          'Unable to update the reminder. Check your notification settings.';
+
+        const pending =
+          await Notifications
+            .getAllScheduledNotificationsAsync();
+
+        if (
+          pending.some(
+            (item) =>
+              item.identifier === reminderId,
+          )
+        ) {
+          await cancelReminder(reminderId);
+
+          setScheduled(false);
+
+          setNotice(
+            'Reminder cancelled.',
+          );
+
+          return;
+        }
+
+        setScheduled(false);
+
+        await scheduleReminder(
+          session.subject,
+          session.room,
+          reminderId,
+        );
+
+        setScheduled(true);
+
+        setNotice(
+          'Reminder set for ' +
+            REMINDER_SECONDS +
+            ' seconds from now.',
+        );
+
+        return;
+      }
 
       await cancelBooking.mutateAsync(
         booking.id,
       );
 
-      setShowConfirmation(false);
-    } catch {
-      setCancelError(
-        'Unable to cancel booking. Please try again.',
-      );
+      if (Platform.OS !== 'web') {
+        failure =
+          'Booking cancelled, but the local reminder could not be cleared.';
 
+        await cancelReminder(reminderId);
+
+        setScheduled(false);
+      }
+    } catch (err) {
+      if (__DEV__) {
+        console.warn(
+          'Device action failed',
+          action,
+          err,
+        );
+      }
+
+      const message =
+        err instanceof Error
+          ? err.message
+          : '';
+
+      if (
+        action === 'reminder' &&
+        message === PERMISSION_ERROR
+      ) {
+        setActionError(PERMISSION_ERROR);
+        return;
+      }
+
+      const locationMessages = [
+        'Location permission is required to check in.',
+        'Enable location access in your device settings.',
+        'Please turn on your device location services.',
+      ];
+
+      setActionError(
+        action === 'gps' &&
+          locationMessages.includes(message)
+          ? message
+          : failure,
+      );
+    } finally {
+      locked.current = false;
+
+      setBusy(null);
       setShowConfirmation(false);
     }
   }
@@ -149,7 +433,9 @@ export default function SessionDetailsScreen({
         <View
           style={[
             styles.circle,
-            { backgroundColor: session.color },
+            {
+              backgroundColor: session.color,
+            },
           ]}
         >
           <Text style={styles.initial}>
@@ -300,7 +586,96 @@ export default function SessionDetailsScreen({
         </View>
       )}
 
-      {!!cancelError && booking && (
+      {booking && !showConfirmation && (
+        <>
+          {!booking.checked_in && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={disabled}
+              onPress={() => runAction('gps')}
+              style={({ pressed }) => [
+                styles.bookButton,
+                pressed && styles.pressed,
+                disabled && styles.disabled,
+              ]}
+            >
+              {busy === 'gps' ? (
+                <ActivityIndicator
+                  color={colors.white}
+                />
+              ) : (
+                <Ionicons
+                  name="location-outline"
+                  size={20}
+                  color={colors.white}
+                />
+              )}
+
+              <Text style={styles.buttonText}>
+                {busy === 'gps'
+                  ? 'Checking location...'
+                  : 'Check In'}
+              </Text>
+            </Pressable>
+          )}
+
+          <Pressable
+            accessibilityRole="button"
+            disabled={disabled}
+            onPress={() =>
+              runAction('reminder')
+            }
+            style={({ pressed }) => [
+              styles.bookButton,
+              styles.reminderButton,
+              pressed && styles.pressed,
+              disabled && styles.disabled,
+            ]}
+          >
+            {busy === 'reminder' ? (
+              <ActivityIndicator
+                color={colors.primary}
+              />
+            ) : (
+              <Ionicons
+                name={
+                  scheduled
+                    ? 'notifications-off-outline'
+                    : 'notifications-outline'
+                }
+                size={20}
+                color={colors.primary}
+              />
+            )}
+
+            <Text
+              style={[
+                styles.buttonText,
+                {
+                  color: colors.primary,
+                },
+              ]}
+            >
+              {scheduled
+                ? 'Cancel Reminder'
+                : 'Remind Me'}
+            </Text>
+          </Pressable>
+        </>
+      )}
+
+      {!!notice && !!booking && (
+        <View style={styles.successContainer}>
+          <Text
+            accessibilityLiveRegion="polite"
+            style={styles.successText}
+          >
+            {notice}
+          </Text>
+        </View>
+      )}
+
+      {!!actionError && (
         <View style={styles.errorContainer}>
           <Ionicons
             name="alert-circle-outline"
@@ -309,35 +684,40 @@ export default function SessionDetailsScreen({
           />
 
           <Text style={styles.errorText}>
-            {cancelError}
+            {actionError}
           </Text>
         </View>
       )}
 
-      {cancelBooking.isSuccess && !booking && (
-        <View style={styles.successContainer}>
-          <Ionicons
-            name="checkmark-circle-outline"
-            size={20}
-            color="#16A34A"
-          />
+      {cancelBooking.isSuccess &&
+        !booking &&
+        !actionError &&
+        !disabled && (
+          <View style={styles.successContainer}>
+            <Ionicons
+              name="checkmark-circle-outline"
+              size={20}
+              color="#16A34A"
+            />
 
-          <Text style={styles.successText}>
-            Booking cancelled successfully.
-          </Text>
-        </View>
-      )}
+            <Text style={styles.successText}>
+              Booking cancelled successfully.
+            </Text>
+          </View>
+        )}
 
       {!booking ? (
         <Pressable
           accessibilityRole="button"
+          disabled={disabled}
           style={({ pressed }) => [
             styles.bookButton,
             pressed && styles.pressed,
           ]}
           onPress={() => {
+            setNotice('');
             cancelBooking.reset();
-            setCancelError('');
+            setActionError('');
             setShowConfirmation(false);
 
             navigation.navigate('BookSession', {
@@ -358,14 +738,15 @@ export default function SessionDetailsScreen({
       ) : !showConfirmation ? (
         <Pressable
           accessibilityRole="button"
-          disabled={cancelling}
+          disabled={disabled}
           style={({ pressed }) => [
             styles.cancelButton,
             pressed && styles.pressed,
-            cancelling && styles.disabled,
+            disabled && styles.disabled,
           ]}
           onPress={() => {
-            setCancelError('');
+            setActionError('');
+            setNotice('');
             setShowConfirmation(true);
           }}
         >
@@ -393,11 +774,11 @@ export default function SessionDetailsScreen({
           <View style={styles.buttonRow}>
             <Pressable
               accessibilityRole="button"
-              disabled={cancelling}
+              disabled={disabled}
               style={({ pressed }) => [
                 styles.keepButton,
                 pressed && styles.pressed,
-                cancelling && styles.disabled,
+                disabled && styles.disabled,
               ]}
               onPress={() =>
                 setShowConfirmation(false)
@@ -410,19 +791,21 @@ export default function SessionDetailsScreen({
 
             <Pressable
               accessibilityRole="button"
-              disabled={cancelling}
+              disabled={disabled}
               accessibilityState={{
-                disabled: cancelling,
-                busy: cancelling,
+                disabled: disabled,
+                busy: disabled,
               }}
               style={({ pressed }) => [
                 styles.confirmButton,
                 pressed && styles.pressed,
-                cancelling && styles.disabled,
+                disabled && styles.disabled,
               ]}
-              onPress={handleCancelBooking}
+              onPress={() =>
+                runAction('cancel')
+              }
             >
-              {cancelling ? (
+              {disabled ? (
                 <ActivityIndicator
                   size="small"
                   color="#FFFFFF"
@@ -580,6 +963,11 @@ const styles = StyleSheet.create({
     color: colors.white,
     fontSize: 16,
     fontWeight: '700',
+  },
+
+  reminderButton: {
+    backgroundColor: '#E8E7F5',
+    marginTop: 12,
   },
 
   cancelButton: {
