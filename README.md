@@ -10,21 +10,21 @@ TutorHub is a mobile application that allows students to discover peer tutoring 
 
 ## 2. Application Screenshots
 
-| Login | Register |
-|---|---|
-| ![Login](screenshots/login.png) | ![Register](screenshots/register.png) |
+## Application Screenshots
 
-| Sessions | Session Details |
-|---|---|
-| ![Sessions](screenshots/sessions.png) | ![Session Details](screenshots/details.png) |
+## Application Screenshots
 
-| Book Session | My Bookings |
-|---|---|
-| ![Book Session](screenshots/booking.png) | ![My Bookings](screenshots/bookings.png) |
+| Login Page | Registration Page | Available Sessions Page |
+| :---: | :---: | :---: |
+| <img src="screenshots/login.png" width="250"> | <img src="screenshots/register.png" width="250"> | <img src="screenshots/sessions.png" width="250"> |
 
-| Profile | Favorites |
-|---|---|
-| ![Profile](screenshots/profile.png) | ![Favorites](screenshots/favorites.png) |
+| Session Details Page | Book Session Page | My Bookings Page |
+| :---: | :---: | :---: |
+| <img src="screenshots/session-details.png" width="250"> | <img src="screenshots/book-session.png" width="250"> | <img src="screenshots/my-bookings.png" width="250"> |
+
+| Booked Session Details Page | Successful GPS Check-in Page | Student Profile Page |
+| :---: | :---: | :---: |
+| <img src="screenshots/booked-session.png" width="250"> | <img src="screenshots/check-in.png" width="250"> | <img src="screenshots/profile.png" width="250"> |
 
 ## 3. Application Features
 
