@@ -13,9 +13,8 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
 
 import {
   ImageManipulator,
@@ -27,6 +26,7 @@ import {
 } from 'expo-image-picker';
 
 import { useAuth } from '@/context/AuthContext';
+
 import { signOut } from '@/services/authApi';
 
 import {
@@ -34,9 +34,14 @@ import {
   takeProfilePhoto,
 } from '@/services/device';
 
+import {
+  useProfileStore,
+} from '@/store/useProfileStore';
+
 const primary = '#1B1464';
 const red = '#DC2626';
 
+// Crop and compress the selected profile photo.
 async function makeAvatar(
   uri: string,
 ): Promise<string> {
@@ -55,9 +60,11 @@ async function makeAvatar(
       originX: Math.floor(
         (source.width - size) / 2,
       ),
+
       originY: Math.floor(
         (source.height - size) / 2,
       ),
+
       width: size,
       height: size,
     })
@@ -105,11 +112,12 @@ function StudentProfile({
   userId,
   email,
 }: ProfileProps) {
-  const storageKey =
-    'tutorhub:avatar:' + userId;
-
-  const [photo, setPhoto] =
-    useState<string | null>(null);
+  // Zustand persisted profile store.
+  const {
+    photo,
+    setPhoto,
+    persist,
+  } = useProfileStore(userId);
 
   const [busy, setBusy] = useState<
     'load' | 'photo' | 'logout' | null
@@ -126,16 +134,18 @@ function StudentProfile({
 
   const disabled = busy !== null;
 
+  // Restore the saved profile photo.
   useEffect(() => {
     let active = true;
 
     async function loadPhoto() {
       try {
-        const saved =
-          await AsyncStorage.getItem(storageKey);
+        await persist.rehydrate();
 
-        if (active) {
-          setPhoto(saved);
+        if (!persist.hasHydrated()) {
+          throw new Error(
+            'Profile storage unavailable.',
+          );
         }
       } catch {
         if (active) {
@@ -155,8 +165,9 @@ function StudentProfile({
     return () => {
       active = false;
     };
-  }, [storageKey]);
+  }, [persist]);
 
+  // Handle camera, gallery and photo removal.
   async function changePhoto(
     action: 'camera' | 'gallery' | 'remove',
   ) {
@@ -177,9 +188,8 @@ function StudentProfile({
 
     try {
       if (action === 'remove') {
-        await AsyncStorage.removeItem(storageKey);
+        await setPhoto(null);
 
-        setPhoto(null);
         return;
       }
 
@@ -196,13 +206,16 @@ function StudentProfile({
 
       const avatar = await makeAvatar(uri);
 
-      await AsyncStorage.setItem(
-        storageKey,
-        avatar,
-      );
-
-      setPhoto(avatar);
+      await setPhoto(avatar);
     } catch {
+      // Restore the previously saved photo
+      // if the storage operation fails.
+      try {
+        await persist.rehydrate();
+      } catch {
+        // Keep the original operation error.
+      }
+
       if (
         action === 'camera' &&
         Platform.OS !== 'web'
@@ -234,6 +247,7 @@ function StudentProfile({
     }
   }
 
+  // Handle account logout.
   async function handleLogout() {
     if (disabled) {
       return;
