@@ -2,7 +2,7 @@
   "expo": {
     "name": "TutorHub",
     "slug": "tutorhub-sambalod",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -11,6 +11,7 @@
     },
     "android": {
       "package": "com.sambalod.tutorhub",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#1B1464",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -49,7 +50,8 @@
           "locationWhenInUsePermission": "TutorHub checks whether you are within 200 meters of the tutoring room when you tap Check In."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      "expo-font"
     ],
     "extra": {
       "eas": {
