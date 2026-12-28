@@ -2,15 +2,16 @@
 
 Campus Peer Tutoring Application
 
-**IT313 — Mobile Programming**
+IT313 - Mobile Programming Performance Innovative Task
 
-## 1. Project Description
+University of Science and Technology of Southern Philippines  
+Villanueva Campus
 
-TutorHub is a mobile application that allows students to discover peer tutoring sessions, book academic assistance, manage their schedules, and receive session reminders.
+## Project Description
 
-## 2. Application Screenshots
+TutorHub is a mobile application designed to help students discover available peer tutoring sessions, book academic assistance, manage their schedules, and receive session reminders.
 
-## Application Screenshots
+The application provides students with a convenient way to find tutors based on their academic needs. It also includes schedule conflict detection, GPS-based attendance verification, and a favorites system to improve the tutoring experience.
 
 ## Application Screenshots
 
@@ -24,421 +25,341 @@ TutorHub is a mobile application that allows students to discover peer tutoring 
 
 | Booked Session Details Page | Successful GPS Check-in Page | Student Profile Page |
 | :---: | :---: | :---: |
-| <img src="screenshots/booked-session.png" width="250"> | <img src="screenshots/check-in.png" width="250"> | <img src="screenshots/profile.png" width="250"> |
+| <img src="screenshots/book-session%20(2).png" width="250"> | <img src="screenshots/check-in.png" width="250"> | <img src="screenshots/profile.png" width="250"> |
 
-## 3. Application Features
+## Features
 
-### Authentication
-
-- Student account registration
-- Email and password login
-- Persistent authentication sessions
-- Logout with confirmation
-- Account-based booking access
-
-### Tutoring Sessions
-
-- Browse available tutoring sessions
+- User registration and login
+- User authentication and logout
+- Tutoring session browsing
 - Search by subject or tutor
-- Filter sessions by category
-- View tutor information
-- View session schedules and room locations
-- View session descriptions
-- Pull-to-refresh functionality
-
-### Booking Management
-
-- Book tutoring sessions
-- Validate 10-digit student IDs
-- Validate tutoring topics
-- Prevent duplicate bookings
-- View personal bookings
-- Cancel existing bookings
-- Display dynamic booking count badges
-- Display booked session indicators
-
-### Schedule Conflict Detection
-
-- Detect overlapping tutoring schedules
-- Display conflict indicators
-- Show the conflicting subject and schedule
-- Allow students to continue using Book anyway
-
-### Favorites
-
-- Save preferred tutoring sessions
-- Remove saved sessions
-- Filter favorite sessions
-- Display favorite session count
-- Maintain separate favorites per account
-- Persist favorites locally using AsyncStorage
-
-### Device Features
-
-- Select a profile picture from the gallery
-- Capture a profile picture using the camera
-- Request device permissions
-- GPS-based session check-in
-- 200-meter check-in distance validation
+- Category filtering
+- Session details
+- Session booking and cancellation
+- Booking form validation
+- Schedule conflict detection
+- Favorite tutoring sessions
+- GPS-based check-in within 200 meters
 - Local notification reminders
-- Cancel scheduled reminders
+- Camera and gallery profile pictures
+- Profile photo removal
+- Persistent user preferences
+- Account-specific bookings
+- Automatic session restoration
+- Pull-to-refresh functionality
+- Loading, empty, and error states
+- Error boundary with retry functionality
+- Custom application icon and splash screen
 
-### Error Handling
-
-- Loading indicators
-- Empty-state messages
-- Network error messages
-- Retry functionality
-- Global error boundary
-- Unexpected rendering error recovery
-
-## 4. Technologies Used
+## Technologies Used
 
 | Technology | Purpose |
-|---|---|
+| --- | --- |
 | React Native | Mobile application development |
-| Expo SDK 58 | Development environment and device APIs |
-| TypeScript | Static type checking |
-| React Navigation | Screen navigation and bottom tabs |
-| Supabase | Authentication and PostgreSQL database |
-| TanStack React Query | Server data fetching and cache management |
-| Zustand | Client-side state management |
-| AsyncStorage | Persistent local storage |
-| Expo Image Picker | Camera and gallery access |
-| Expo Location | Device location retrieval |
-| Expo Notifications | Local notification scheduling |
-| Expo Vector Icons | Application icons |
+| Expo | Application development and testing |
+| TypeScript | Type-safe programming |
+| Supabase | Database and authentication |
+| React Navigation | Screen navigation |
+| TanStack Query | Server state management and caching |
+| Zustand | Shared application state management |
+| AsyncStorage | Local persistent storage |
+| Expo Image Picker | Camera and gallery integration |
+| Expo Image Manipulator | Profile image cropping and compression |
+| Expo Location | GPS-based location verification |
+| Expo Notifications | Local session reminders |
+| Expo Vector Icons | Application icons and interface elements |
 | Jest | Automated testing |
 | React Native Testing Library | Component and screen testing |
 | Git | Version control |
 | GitHub | Source code hosting |
+| EAS Build | Android APK generation and distribution |
 
-## 5. Project Structure
-
-```text
-TutorHub/
-├── assets/
-├── src/
-│   ├── _tests_/
-│   │   ├── distance.test.ts
-│   │   ├── ErrorBoundary.test.tsx
-│   │   ├── filterSessions.test.ts
-│   │   ├── hasConflict.test.ts
-│   │   ├── SessionCard.test.tsx
-│   │   └── SessionsScreen.test.tsx
-│   ├── components/
-│   │   ├── ErrorBoundary.tsx
-│   │   ├── FilterChip.tsx
-│   │   ├── FormField.tsx
-│   │   ├── PrimaryButton.tsx
-│   │   ├── SessionCard.tsx
-│   │   └── StatusView.tsx
-│   ├── context/
-│   │   └── AuthContext.tsx
-│   ├── hooks/
-│   │   ├── useBookings.ts
-│   │   ├── useBookSession.ts
-│   │   └── useSessions.ts
-│   ├── navigation/
-│   │   ├── AppTabs.tsx
-│   │   ├── AuthStack.tsx
-│   │   ├── RootNavigator.tsx
-│   │   └── types.ts
-│   ├── screens/
-│   │   ├── BookSessionScreen.tsx
-│   │   ├── LoginScreen.tsx
-│   │   ├── MyBookingsScreen.tsx
-│   │   ├── ProfileScreen.tsx
-│   │   ├── RegisterScreen.tsx
-│   │   ├── SessionDetailsScreen.tsx
-│   │   ├── SessionsScreen.tsx
-│   │   └── SplashScreen.tsx
-│   ├── services/
-│   │   ├── authApi.ts
-│   │   ├── bookingsApi.ts
-│   │   ├── device.ts
-│   │   ├── sessionsApi.ts
-│   │   └── supabase.ts
-│   ├── store/
-│   │   └── useFilterStore.ts
-│   ├── theme/
-│   │   └── colors.ts
-│   ├── types/
-│   │   └── tutoring.ts
-│   └── utils/
-│       ├── distance.ts
-│       ├── filterSessions.ts
-│       └── hasConflict.ts
-├── supabase/
-│   └── schema.sql
-├── .env.example
-├── .gitignore
-├── App.tsx
-├── app.json
-├── index.ts
-├── jest.config.cjs
-├── package.json
-├── README.md
-└── tsconfig.json
-```
-
-## 6. Navigation Structure
+## Navigation Structure
 
 TutorHub uses React Navigation with native stack navigation and bottom tab navigation.
 
-### Authentication Flow
+The application restores the user's authentication session before displaying the appropriate screens.
 
-- Splash Screen
-- Login Screen
-- Register Screen
+### Authentication Stack
 
-### Main Application
+The authentication stack contains the screens available to users who have not signed in.
 
-The authenticated application contains three bottom tabs.
+- LoginScreen
+- RegisterScreen
 
-| Tab | Description |
-|---|---|
-| Sessions | Browse, search and filter tutoring sessions |
-| My Bookings | View and manage personal bookings |
-| Profile | Manage profile information and log out |
+After successful authentication, the application displays the main navigation screens.
 
-### Additional Screens
+### Bottom Tab Navigation
 
-| Screen | Description |
-|---|---|
-| Session Details | View session information and available actions |
-| Book Session | Enter student information and submit a booking |
+The application contains three main tabs.
+
+| Screen | Purpose |
+| --- | --- |
+| Sessions | Displays available tutoring sessions, search functionality, category filters, and favorites |
+| My Bookings | Displays the authenticated student's booked tutoring sessions |
+| Profile | Displays account information, profile picture management, and logout functionality |
+
+### Stack Navigation
+
+Additional screens are available through stack navigation.
+
+| Screen | Purpose |
+| --- | --- |
+| SessionDetailsScreen | Displays tutoring information, booking details, check-in, reminders, and cancellation options |
+| BookSessionScreen | Displays the booking form and validates student information |
 
 ### Route Parameters
 
-| Route | Parameter | Type |
-|---|---|---|
-| MainTabs | None | undefined |
-| Sessions | None | undefined |
-| MyBookings | None | undefined |
-| Profile | None | undefined |
-| Login | None | undefined |
-| Register | None | undefined |
-| SessionDetails | sessionId | number |
-| BookSession | sessionId | number |
+The application uses a numeric session ID to identify the selected tutoring session.
 
-The session ID identifies the selected tutoring session.
+```typescript
+SessionDetails: {
+  sessionId: number;
+};
 
-## 7. State Management
+BookSession: {
+  sessionId: number;
+};
+```
 
-### Authentication State
+Passing a session ID allows the application to retrieve the appropriate session information without passing the entire session object between screens.
 
-Authentication state is managed through React Context in
-`AuthContext.tsx`.
+## State Management
 
-It provides authentication information to application screens
-and controls access to authenticated navigation.
+TutorHub uses different state management solutions depending on the type of information being handled.
 
-### Server State
+### Supabase
 
-TanStack React Query manages tutoring sessions and bookings
-retrieved from Supabase.
+Supabase serves as the backend of the application.
 
-It supports:
+It manages:
 
-- Data fetching
-- Query caching
+- User registration
+- User authentication
+- Tutoring session records
+- Student bookings
+- Booking cancellation
+- Check-in status
+- Account-specific database records
+
+Row Level Security (RLS) policies restrict students to accessing and managing their own booking records.
+
+### TanStack Query
+
+TanStack Query manages information retrieved from the Supabase database.
+
+It handles:
+
+- Fetching tutoring sessions
+- Fetching student bookings
+- Server data caching
 - Loading states
 - Error handling
-- Refetching
+- Data refreshing
 - Query invalidation after booking changes
 
-### Client State
+This allows the application to keep displayed information synchronized with the database.
 
-Zustand manages shared client-side state, including:
+### Zustand
 
-- Search keywords
-- Selected categories
-- Favorite session IDs
-- Favorites filter visibility
+Zustand manages shared application state.
 
-### Persistent State
+The application uses two stores.
 
-AsyncStorage persists selected application preferences,
-including search keywords, categories and favorite sessions.
+#### useFilterStore.ts
 
-Favorite session IDs are grouped by authenticated user ID.
+- Search query
+- Selected category
+- Favorite tutoring sessions
+- Favorites filtering
+- Resetting filters
+
+#### useProfileStore.ts
+
+- Profile photo management
+- Saving profile pictures
+- Restoring saved profile pictures
+- Removing profile pictures
+- Separate profile storage for each user
+
+### AsyncStorage
+
+AsyncStorage works together with Zustand's persist middleware to retain information after the application is closed and reopened.
+
+The application uses versioned storage keys.
+
+```text
+tutorhub:filter:v1
+tutorhub:profile:v1:<userId>
+```
+
+The following information is stored locally:
+
+- Search text
+- Selected category
+- Favorite tutoring sessions
+- Profile pictures
+
+Profile pictures and favorites are separated by user ID.
+
+### AuthContext
+
+AuthContext manages the authenticated user's session and makes authentication information available throughout the application.
+
+It determines whether the application displays the authentication screens or the protected application screens.
 
 ### Local Component State
 
-React useState manages temporary screen information, including:
+React's useState hook manages temporary information within individual components.
 
-- Student ID input
-- Topic input
+Examples include:
+
+- Email and password inputs
+- Student ID and topic inputs
+- Password visibility
 - Validation messages
-- Confirmation dialogs
 - Loading indicators
-- Temporary error messages
+- Confirmation messages
 
-[Explain in your own words why you separated these different
-types of state in your implementation.]
+## Schedule Conflict Detection
 
-## 8. Database Integration
+TutorHub includes a schedule conflict detection feature that helps students avoid booking overlapping tutoring sessions.
 
-TutorHub uses Supabase Authentication and PostgreSQL.
+Before confirming a booking, the application compares the selected session with the student's existing bookings.
 
-### Sessions Table
-
-| Column | Data Type |
-|---|---|
-| id | bigint |
-| subject | text |
-| tutor | text |
-| category | text |
-| description | text |
-| day | text |
-| start_time | text |
-| end_time | text |
-| room | text |
-| lat | double precision |
-| lng | double precision |
-| seats | integer |
-| color | text |
-
-### Bookings Table
-
-| Column | Data Type |
-|---|---|
-| id | bigint |
-| user_id | uuid |
-| session_id | bigint |
-| student_id | text |
-| topic | text |
-| checked_in | boolean |
-| created_at | timestamptz |
-
-### Row Level Security
-
-Row Level Security is enabled on the sessions and bookings tables.
-
-The booking policies use the authenticated user's ID to
-restrict access to personal booking records.
-
-| Operation | Intended Access |
-|---|---|
-| SELECT | View own bookings |
-| INSERT | Create own bookings |
-| UPDATE | Update own bookings |
-| DELETE | Cancel own bookings |
-
-A unique constraint on user_id and session_id prevents
-duplicate bookings for the same student account and session.
-
-The database schema is available in `supabase/schema.sql`.
-
-## 9. Schedule Conflict Detection — F21
-
-The schedule conflict feature compares a selected tutoring
-session with the student's existing booked sessions.
-
-The conflict logic is located in:
-
-`src/utils/hasConflict.ts`
-
-### Conflict Rules
-
-Two sessions conflict when:
+Two tutoring sessions conflict when:
 
 - Both sessions occur on the same day.
-- The candidate session starts before the existing session ends.
-- The candidate session ends after the existing session starts.
+- The selected session starts before the existing session ends.
+- The selected session ends after the existing session starts.
 
-Sessions that only touch at their start and end times are allowed.
+The conflict detection logic is implemented in:
+
+```text
+src/utils/hasConflict.ts
+```
 
 ### Example
 
-| Subject | Day | Schedule | Result |
-|---|---|---|---|
-| Data Structures | Monday | 15:00–16:30 | Booked |
-| Calculus 1 | Monday | 15:30–17:00 | Conflict |
-| Web Development | Tuesday | 13:00–14:30 | No conflict |
+| Subject | Day | Schedule |
+| --- | --- | --- |
+| Data Structures | Monday | 15:00 - 16:30 |
+| Calculus 1 | Monday | 15:30 - 17:00 |
 
-The Sessions screen displays a Conflict badge for overlapping
-sessions.
+These sessions have overlapping schedules.
 
-The booking form displays the conflicting subject and schedule.
-Students can proceed through the Book anyway button.
+The application displays a Conflict badge on the Sessions screen and provides a warning before the student confirms the booking.
 
-[Explain how you implemented and tested the conflict rule
-using your own words.]
+Students may still proceed using the Book Anyway option.
 
-## 10. Own Enhancement — Favorites (F22)
+Sessions that end exactly when another session begins are not considered conflicting.
 
-The Favorites feature allows students to save tutoring sessions
-that they want to revisit.
+## Additional Feature
 
-### Functionality
+### Favorites System
 
-- Tap the heart icon to save a session.
-- Tap the heart icon again to remove it.
-- Enable the Favorites filter to view saved sessions.
-- Search and filter within favorite sessions.
-- View the total number of favorite sessions.
-- Access saved favorites after restarting the application.
+TutorHub includes a Favorites System that allows students to save tutoring sessions they are interested in.
 
-Favorites are stored locally using Zustand and AsyncStorage.
+Students can tap the heart icon beside a tutoring session to add or remove it from their favorites.
 
-Each account has its own collection of favorite session IDs
-on the device.
+The Favorites System includes:
 
-### Enhancement Rationale
+- Adding favorite tutoring sessions
+- Removing favorite tutoring sessions
+- Viewing favorite sessions only
+- Displaying the total number of favorites
+- Saving favorites after application restart
+- Maintaining separate favorites for each user
 
-[Explain why you selected Favorites as your enhancement,
-what student problem it addresses and how it improves
-the tutoring experience.]
+This feature helps students quickly access preferred tutoring sessions without repeatedly searching through the entire list.
 
-## 11. GPS Check-In
+## GPS-Based Check-in
 
-The GPS check-in feature retrieves the student's current
-location using Expo Location.
+TutorHub uses Expo Location to verify whether a student is within the allowed distance of the tutoring session.
 
-The application calculates the distance between the device
-and the tutoring session's stored coordinates using the
-Haversine formula.
+The application retrieves the student's current GPS coordinates and compares them with the session coordinates stored in Supabase.
 
-### Check-In Rules
+The distance is calculated using the Haversine formula.
 
-| Distance | Expected Result |
-|---|---|
-| 0 meters | Allowed |
-| 100 meters | Allowed |
-| 200 meters | Allowed |
-| More than 200 meters | Denied |
+The location calculation is implemented in:
 
-The distance calculation is located in:
+```text
+src/utils/distance.ts
+```
 
-`src/utils/distance.ts`
+### Check-in Rules
 
-Successful physical-device check-in within the permitted
-radius remains to be verified.
+| Distance | Result |
+| --- | --- |
+| Less than 200 meters | Check-in allowed |
+| Exactly 200 meters | Check-in allowed |
+| More than 200 meters | Check-in denied |
 
-## 12. Local Notifications
+When the check-in is successful, the booking record is updated in Supabase, and a Checked in badge appears in the application.
 
-TutorHub supports local tutoring session reminders.
+The application also handles denied location permissions and disabled location services.
 
-Students can:
+### Testing Configuration
 
-- Request notification permission.
-- Schedule a tutoring reminder.
-- Cancel a scheduled reminder.
+During application testing, all eight tutoring sessions were configured with a shared demonstration location to verify GPS check-in functionality.
 
-Notification availability depends on device permissions
-and platform support.
+The 200-meter distance requirement remains unchanged.
 
-## 13. Installation and Setup
+The demonstration coordinates should be replaced with the verified locations of the respective tutoring rooms before actual campus deployment.
 
-### Prerequisites
+## Local Notification Reminders
+
+TutorHub uses Expo Notifications to provide local reminders for booked tutoring sessions.
+
+Students can select the Remind Me button from a booked session.
+
+The application requests notification permission when needed and schedules a local notification containing the subject and room information.
+
+Students can also cancel a scheduled reminder.
+
+A short notification delay is used for demonstration and testing purposes.
+
+## Performance Optimization
+
+The application uses React performance optimization techniques to reduce unnecessary rendering.
+
+| Optimization | Purpose |
+| --- | --- |
+| React.memo | Reduces unnecessary SessionCard rendering when props remain unchanged |
+| useCallback | Maintains stable function references between renders |
+| useMemo | Avoids repeating calculations when dependencies remain unchanged |
+| FlatList | Efficiently displays tutoring session lists |
+| TanStack Query | Reduces unnecessary server requests through caching |
+
+## Error Handling
+
+TutorHub provides error handling for different application scenarios.
+
+- Invalid login credentials
+- Registration validation errors
+- Invalid booking information
+- Failed database requests
+- Internet connection problems
+- Denied device permissions
+- Disabled location services
+- GPS check-in outside the allowed distance
+- Unexpected component rendering errors
+
+An Error Boundary is implemented to display a fallback interface when an unexpected rendering error occurs.
+
+The user can select Try Again to attempt recovery.
+
+## Installation and Setup
+
+### Requirements
 
 - Node.js
 - npm
 - Git
-- Supabase project
-- Expo Go or a compatible development build
+- Expo Go
+- Supabase account
+- Android device or emulator
+- Expo account for EAS Build
 
 ### Clone the Repository
 
@@ -456,266 +377,277 @@ cd IT313_Sambalod_JonCharles_TutorHub
 npm install
 ```
 
-### Configure Environment Variables
+### Environment Configuration
 
-Create a `.env` file in the project root using `.env.example`
-as a reference.
+Create a `.env` file in the project root directory based on `.env.example`.
+
+Add the following environment variables:
 
 ```env
-EXPO_PUBLIC_SUPABASE_URL=your_supabase_project_url
-EXPO_PUBLIC_SUPABASE_KEY=your_supabase_publishable_key
+EXPO_PUBLIC_SUPABASE_URL=your-supabase-url
+EXPO_PUBLIC_SUPABASE_KEY=your-supabase-publishable-key
 ```
 
-Use a Supabase client-safe publishable key or legacy anon key.
+Replace the example values with the corresponding Supabase project URL and publishable key.
 
-Never use a Supabase service role key in the mobile application.
+The `.env` file must be excluded from version control.
 
-### Database Setup
+Never include a Supabase service-role key in the mobile application.
 
-For a new Supabase project, open the Supabase SQL Editor
-and execute the database schema from:
+### Database Configuration
 
-```text
-supabase/schema.sql
-```
+1. Create a Supabase project.
+2. Open the Supabase SQL Editor.
+3. Review and execute the SQL statements in `supabase/schema.sql`.
+4. Configure the authentication settings.
+5. Verify the Row Level Security policies.
+6. Confirm that the tutoring sessions are available in the database.
 
-Configure the required authentication settings and session
-coordinates for your environment.
-
-### Start the Application
+### Run the Application
 
 ```bash
 npx expo start
 ```
 
-### Start with a Cleared Cache
+To start the application with a cleared development cache:
 
 ```bash
 npx expo start -c
 ```
 
-### Run on Web
+Scan the generated QR code using Expo Go.
 
-```bash
-npm run web
-```
+A physical Android device is recommended for testing GPS, camera access, and notification functionality.
 
-### Run on Android
+## Demo Account
 
-```bash
-npm run android
-```
+A dedicated demonstration account can be provided to the instructor privately for application testing.
 
-Alternatively, scan the Expo QR code using Expo Go on
-a compatible Android device.
+Users may also create a new student account through the Registration page.
 
-## 14. Demo Account
+For account-isolation testing, two separate student accounts can be used to verify that each account displays only its own bookings and saved favorites.
 
-Dedicated demonstration account details will be provided
-through the instructor-approved submission method.
+## Automated Testing
 
-Personal account credentials and private access tokens
-must not be published in this repository.
-
-## 15. Automated Testing — F18
-
-TutorHub uses Jest, jest-expo and React Native Testing Library
-for automated testing.
+TutorHub uses Jest and React Native Testing Library to verify application functionality.
 
 ### Run All Tests
 
 ```bash
-npm test
-```
-
-### Run Tests Sequentially
-
-```bash
 npm test -- --runInBand
 ```
 
-### Run TypeScript Checking
+### TypeScript Verification
 
 ```bash
 npx tsc --noEmit
 ```
 
-### Test Coverage Report
+### Expo Project Verification
 
 ```bash
-npm run test:coverage
+npx expo-doctor
 ```
 
-### Verified Test Results
+### Test Coverage
 
-| Test Suite | Tests Passed |
-|---|---:|
-| distance.test.ts | 1 |
-| filterSessions.test.ts | 1 |
-| hasConflict.test.ts | 4 |
-| SessionCard.test.tsx | 2 |
-| SessionsScreen.test.tsx | 2 |
-| ErrorBoundary.test.tsx | 2 |
-| **Total** | **12** |
+| Test File | Purpose |
+| --- | --- |
+| distance.test.ts | Verifies distance calculation |
+| filterSessions.test.ts | Verifies tutoring session filtering |
+| hasConflict.test.ts | Verifies schedule conflict detection |
+| SessionCard.test.tsx | Verifies booking and conflict badges |
+| SessionsScreen.test.tsx | Verifies session loading and error handling |
+| ErrorBoundary.test.tsx | Verifies fallback rendering and recovery |
 
-### Latest Verified Output
+### Test Results
 
-```text
-Test Suites: 6 passed, 6 total
-Tests:       12 passed, 12 total
-Snapshots:   0 total
-```
+| Verification | Result |
+| --- | --- |
+| Test suites | 6 passed |
+| Automated tests | 12 passed |
+| Failed tests | 0 |
+| TypeScript errors | 0 |
+| Expo Doctor checks | 20/20 passed |
 
-TypeScript checking completed without errors.
+### Conflict Detection Test Cases
 
-### Test Scenarios
-
-- Distance calculation for identical coordinates
-- Session filtering
 - Overlapping schedules
-- Touching schedules
-- Different session days
+- Sessions with touching schedules
+- Sessions on different days
 - Empty booking list
-- Booked badge rendering
-- Conflict badge rendering
-- Successful mocked session retrieval
-- Mocked service error handling
-- Normal component rendering
-- Error boundary fallback and recovery
 
-## 16. Performance and Resilience — F19
+## Debugging Experience
 
-### Performance Optimization
+### Problem: Blank Registration Screen After Profile Integration
 
-| Technique | Application |
-|---|---|
-| React.memo | SessionCard rendering |
-| useCallback | Stable session navigation callbacks |
-| useMemo | Filtered session calculations |
-| Set | Booking and favorite ID lookups |
-| FlatList | Virtualized session rendering |
+One of the most challenging problems encountered during the development of TutorHub occurred while integrating Zustand persistence into the student profile feature.
 
-[Explain how these techniques reduce unnecessary work
-in your own implementation.]
+The application successfully opened and allowed existing users to log in. However, selecting the Register button displayed a blank screen instead of the registration form.
 
-### Error Boundary
+The problem was difficult to identify because the application compiled successfully, TypeScript reported no errors, and all 12 automated tests passed.
 
-The application includes a global ErrorBoundary component
-that handles unexpected rendering errors.
+### 1. Reproduce
 
-The fallback interface contains:
+The problem was reproduced through the following steps:
 
-- An error indicator
-- A user-friendly error message
-- A Try again button
+1. Open the TutorHub application.
+2. Navigate to the Login screen.
+3. Select the Register button.
+4. Observe that the registration form does not appear.
+5. Repeat the same process using Expo Go.
 
-Automated tests verify normal rendering, fallback display
-and recovery after retry.
+The same blank screen appeared in both the installed Android APK and Expo Go.
 
-## 17. Debugging Story
+### 2. Locate
 
-### Problem — Jest Could Not Find Test Files
+The LoginScreen and AuthStack files were inspected to verify that the navigation route was configured correctly.
 
-#### 1. Reproduce
+The Login screen contained the following navigation command:
 
-Command executed:
-
-```bash
-npm test -- --runInBand
+```typescript
+navigation.navigate('Register');
 ```
 
-Observed terminal output:
+The authentication navigator also contained the correct Register route.
+
+The following PowerShell command was then used to inspect the default component exported by the registration file:
+
+```powershell
+Select-String -Path src/screens/RegisterScreen.tsx -Pattern "export default function"
+```
+
+The terminal returned the following result:
 
 ```text
-No tests found, exiting with code 0
+export default function ProfileScreen()
 ```
 
-[Describe what you expected to happen when you first
-executed the test command.]
+This revealed that the ProfileScreen implementation had accidentally been placed inside RegisterScreen.tsx.
 
-#### 2. Locate
-
-Files and directories inspected:
-
-- jest.config.cjs
-- src/_tests_/
-- src/_tests_/distance.test.ts
-
-[Describe how you investigated why Jest could not
-discover your existing test file.]
-
-#### 3. Explain
-
-Original test discovery pattern:
-
-```javascript
-testMatch: [
-  '**/__tests__/**/*.test.ts',
-  '**/__tests__/**/*.test.tsx',
-]
-```
-
-Actual test directory:
-
-```text
-src/_tests_/
-```
-
-[Explain the difference between the configured folder
-name and the actual folder name.]
-
-#### 4. Fix
-
-Updated test discovery configuration:
-
-```javascript
-testMatch: [
-  '<rootDir>/src/**/*.test.ts',
-  '<rootDir>/src/**/*.test.tsx',
-]
-```
-
-Commands used to verify the solution:
+The Git commit history was also inspected using:
 
 ```bash
-npx jest --clearCache
-npm test -- --runInBand
+git log --oneline -- src/screens/RegisterScreen.tsx
+```
+
+### 3. Explain
+
+The profile component contained an authentication condition that checked whether a user session existed.
+
+```typescript
+const { session } = useAuth();
+
+if (!session) {
+  return null;
+}
+```
+
+Since users accessing the Registration screen were not authenticated, the component returned null.
+
+As a result, the application displayed a blank screen without producing a visible runtime error.
+
+TypeScript did not detect the problem because the file still exported a valid React component.
+
+The automated tests also passed because the existing test suites did not specifically verify the navigation flow from Login to Registration.
+
+### 4. Fix
+
+The updated profile implementation was transferred to its correct file.
+
+```text
+src/screens/ProfileScreen.tsx
+```
+
+The original registration implementation was then recovered from Git history using the previous working revision.
+
+```bash
+git restore --source="a0c40fb~1" -- src/screens/RegisterScreen.tsx
+```
+
+After restoring the registration file, the default component was verified again.
+
+```typescript
+export default function RegisterScreen({
+  navigation,
+}: Props) {
+```
+
+The ProfileScreen implementation was also checked to confirm that it correctly used the Zustand profile store.
+
+The following commands were executed to verify the application:
+
+```bash
 npx tsc --noEmit
 ```
 
-Initial successful verification:
-
-```text
-Test Suites: 1 passed, 1 total
-Tests:       1 passed, 1 total
+```bash
+npm test -- --runInBand
 ```
 
-Final verification after adding the remaining tests:
-
-```text
-Test Suites: 6 passed, 6 total
-Tests:       12 passed, 12 total
+```bash
+npx expo start -c
 ```
 
-[Describe how the updated configuration resolved the
-problem and what you learned from the debugging process.]
+The registration form successfully appeared again in Expo Go, and all 12 automated tests continued to pass.
 
-## 18. Android Preview Build
+### Lessons Learned
 
-APK download link: Pending Stage 6 completion.
+This debugging experience highlighted the importance of:
 
-## 19. Video Demonstration
+- Checking the correct file before replacing existing code
+- Maintaining meaningful Git commits
+- Using Git history to recover previous working implementations
+- Testing individual navigation routes
+- Performing manual application testing alongside automated testing
+- Adding regression tests for previously encountered problems
 
-YouTube demonstration link: Pending recording and upload.
+A future improvement would be to add an automated navigation test that verifies the Registration screen opens correctly from the Login screen.
 
-## 20. Developer
+## Android APK
 
-**Name:** Jon Charles Sambalod
+### Application Information
 
-**Course:** IT313 — Mobile Programming
+| Property | Value |
+| --- | --- |
+| Application Name | TutorHub |
+| Version | 1.0.1 |
+| Android Version Code | 2 |
+| Android Package | com.sambalod.tutorhub |
+| Platform | Android |
+| Build Service | Expo Application Services |
+| Build Profile | Preview |
+| Build Format | APK |
 
-**Project:** TutorHub
+### Build Configuration
 
-## 21. License
+The application uses three EAS build profiles.
 
-See the LICENSE file for licensing information.
+| Profile | Purpose |
+| --- | --- |
+| Development | Development and debugging |
+| Preview | Internal Android APK distribution |
+| Production | Android App Bundle generation |
+
+### Build Command
+
+```bash
+eas build --platform android --profile preview
+```
+
+### APK Download
+
+[View TutorHub Android Preview Builds](https://expo.dev/accounts/jsambalod139/projects/tutorhub-sambalod/builds)
+
+## Developer
+
+**Jon Charles Sambalod**
+IT313 - Mobile Programming
+
+## GitHub Repository
+
+[IT313_Sambalod_JonCharles_TutorHub](https://github.com/jsambalod139/IT313_Sambalod_JonCharles_TutorHub)
+
+## Video Demonstration
+
+https://drive.google.com/drive/folders/17VK88I7kwpfX8ZrdjclhGajXv0HZD6MS?usp=sharing
